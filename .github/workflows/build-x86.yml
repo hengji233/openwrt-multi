@@ -3,6 +3,13 @@ name: Build ImmortalWrt x86/64
 on:
   workflow_dispatch:
     inputs:
+      profile:
+        description: Wyse 5070 firmware package profile
+        type: choice
+        options:
+          - base
+          - full
+        default: base
       clean_cache:
         description: Skip restoring and saving build caches
         type: boolean
@@ -18,7 +25,9 @@ concurrency:
 env:
   IMMORTALWRT_TAG: v25.12.2
   IMMORTALWRT_COMMIT: 4fc16f2985a358bd43bb522e43f05395fcbd6ed5
+  PASSWALL2_COMMIT: 73964c0cc6e7adddfa96a728515c5a7eb936dd0c
   CCACHE_MAXSIZE: 768MiB
+  BUILD_PROFILE: ${{ inputs.profile }}
 
 jobs:
   firmware:
@@ -52,19 +61,42 @@ jobs:
             https://github.com/immortalwrt/immortalwrt.git openwrt
           cd openwrt
           test "$(git rev-parse HEAD)" = "$IMMORTALWRT_COMMIT"
+          if [[ "$BUILD_PROFILE" == full ]]; then
+            cp feeds.conf.default feeds.conf
+            printf '\nsrc-git passwall2 https://github.com/Openwrt-Passwall/openwrt-passwall2.git^%s\n' \
+              "$PASSWALL2_COMMIT" >> feeds.conf
+          fi
           ./scripts/feeds update -a
           ./scripts/feeds install -a
+          if [[ "$BUILD_PROFILE" == full ]]; then
+            test "$(git -C feeds/passwall2 rev-parse HEAD)" = "$PASSWALL2_COMMIT"
+            # Use XTLS's pinned x86_64 executable instead of the feed's older source build.
+            unlink package/feeds/packages/xray-core
+            cp -R "$GITHUB_WORKSPACE/packages/xray-core" package/
+          fi
 
       - name: Configure Wyse 5070 image
         working-directory: openwrt
         run: |
           cp "$GITHUB_WORKSPACE/configs/wyse-5070.config" .config
+          if [[ "$BUILD_PROFILE" == full ]]; then
+            cat "$GITHUB_WORKSPACE/configs/wyse-5070-full.config" >> .config
+          fi
           make defconfig
           for symbol in TARGET_x86 TARGET_x86_64 GRUB_EFI_IMAGES TARGET_ROOTFS_EXT4FS \
             TARGET_IMAGES_GZIP USE_APK CCACHE PACKAGE_kmod-r8168 PACKAGE_luci \
             PACKAGE_luci-mod-admin-full PACKAGE_uhttpd PACKAGE_uhttpd-mod-ubus; do
             grep -Fx "CONFIG_${symbol}=y" .config
           done
+          if [[ "$BUILD_PROFILE" == full ]]; then
+            for symbol in PACKAGE_luci-app-passwall2 \
+              PACKAGE_luci-app-passwall2_Basic_Core_Xray \
+              PACKAGE_luci-app-passwall2_Nftables_Transparent_Proxy \
+              PACKAGE_kmod-nft-tproxy PACKAGE_xray-core PACKAGE_v2ray-geoip \
+              PACKAGE_v2ray-geosite PACKAGE_luci-app-smartdns PACKAGE_smartdns PACKAGE_tcpdump; do
+              grep -Fx "CONFIG_${symbol}=y" .config
+            done
+          fi
 
       - name: Compute cache keys
         if: ${{ !inputs.clean_cache }}
@@ -74,11 +106,13 @@ jobs:
           # Installed host binaries must match the runner, workspace and build configuration.
           host=$( { uname -m; pwd; gcc -dumpfullversion; getconf GNU_LIBC_VERSION; } | sha256sum | cut -c1-16 )
           config=$(sha256sum .config | cut -c1-16)
-          scope="v1-${ImageOS}-${RUNNER_ARCH}-x86-64-${host}-${IMMORTALWRT_COMMIT}-${config}"
+          family="v1-${ImageOS}-${RUNNER_ARCH}-x86-64-${host}-${IMMORTALWRT_COMMIT}"
+          scope="${family}-${config}"
           {
             echo "toolchain=toolchain-${scope}"
             echo "ccache=ccache-${scope}-$(date -u +%G-W%V)"
             echo "ccache-prefix=ccache-${scope}-"
+            echo "ccache-family=ccache-${family}-"
           } >> "$GITHUB_OUTPUT"
 
       - name: Restore host tools and cross-toolchain
@@ -98,7 +132,9 @@ jobs:
         with:
           path: openwrt/.ccache
           key: ${{ steps.keys.outputs.ccache }}
-          restore-keys: ${{ steps.keys.outputs.ccache-prefix }}
+          restore-keys: |
+            ${{ steps.keys.outputs.ccache-prefix }}
+            ${{ steps.keys.outputs.ccache-family }}
 
       - name: Download sources and build toolchain
         working-directory: openwrt
@@ -145,7 +181,7 @@ jobs:
       - name: Upload firmware
         uses: actions/upload-artifact@v6
         with:
-          name: wyse-5070-immortalwrt-${{ env.IMMORTALWRT_TAG }}-${{ github.run_number }}
+          name: wyse-5070-immortalwrt-${{ env.IMMORTALWRT_TAG }}-${{ env.BUILD_PROFILE }}-${{ github.run_number }}
           path: firmware/
           if-no-files-found: error
           compression-level: 0

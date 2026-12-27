@@ -12,7 +12,13 @@ if (( ${#images[@]} != 1 || ${#manifests[@]} != 1 )); then
   exit 1
 fi
 
-for package in apk-openssl kmod-r8168 luci-base luci-mod-admin-full uhttpd uhttpd-mod-ubus; do
+required_packages=(apk-openssl kmod-r8168 luci-base luci-mod-admin-full uhttpd uhttpd-mod-ubus)
+if [[ "$BUILD_PROFILE" == full ]]; then
+  required_packages+=(luci-app-passwall2 xray-core v2ray-geoip v2ray-geosite
+    kmod-nft-tproxy luci-app-smartdns smartdns tcpdump)
+fi
+
+for package in "${required_packages[@]}"; do
   if ! grep -q "^${package} - " "${manifests[0]}"; then
     echo "Missing required package in the image: ${package}" >&2
     exit 1
@@ -34,6 +40,7 @@ cp .config "$output/build.config"
 
 {
   printf 'ImmortalWrt %s\n' "$IMMORTALWRT_TAG"
+  printf 'Firmware profile: %s\n' "$BUILD_PROFILE"
   printf 'Source commit: %s\n' "$(git rev-parse HEAD)"
   printf 'Build configuration commit: %s\n' "$GITHUB_SHA"
 } > "$output/build-source.txt"
