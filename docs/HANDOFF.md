@@ -1,6 +1,6 @@
 # 项目交接：Wyse 5070 固件
 
-更新于 2026-12-27。仓库是 [hengji233/openwrt-multi](https://github.com/hengji233/openwrt-multi)。**本地 Runner 已上线，编译依赖已装；本地固件和缓存性能尚待实际构建验证。** 在这台电脑开新会话时，先读本页并运行 `git status --short --branch`。
+更新于 2026-12-27。仓库是 [hengji233/openwrt-multi](https://github.com/hengji233/openwrt-multi)。**本地 Runner 已连续两次构建 `full` 版，第二次命中工具链缓存，固件尚未实机启动验证。** 在这台电脑开新会话时，先读本页并运行 `git status --short --branch`。
 
 ## 已完成
 
@@ -10,8 +10,9 @@ Wyse 5070 使用 ImmortalWrt `v25.12.2`、`x86/64` 的 `generic` 目标和 UEFI 
 |---|---|---|
 | 基础版 `base` | [#3](https://github.com/hengji233/openwrt-multi/actions/runs/52070063267) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52070063267/artifacts/17963056545) | 约 19 MiB；含 LuCI、`uhttpd` 和常见板载网卡驱动 `kmod-r8168`。 |
 | 主路由完整版 `full` | [#4](https://github.com/hengji233/openwrt-multi/actions/runs/52097348008) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52097348008/artifacts/17976230532) | 约 42 MiB；增加 PassWall2 `26.12.1`、XTLS 官方 x86_64 Xray `26.12.22`、SmartDNS `48.4` 及 LuCI 页面、`tcpdump`。不含独立 `smartdns-ui`。 |
+| 主路由完整版 `full`（本地 Runner） | [#5](https://github.com/hengji233/openwrt-multi/actions/runs/52120430462) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52120430462/artifacts/17982354979)；[#6](https://github.com/hengji233/openwrt-multi/actions/runs/52128186242) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52128186242/artifacts/17985235653) | 两轮均约 42 MiB，软件包清单一致。 |
 
-两份镜像都已下载并通过 SHA-256 和压缩完整性检查，软件包已核对 manifest，**尚未在实机启动验证**。两个版本的 `.img.gz` 文件同名，下载时按 Artifact 名称区分。Actions Artifacts 有保留期限；要长期留存，把镜像与 `sha256sums` 一并下载备份。
+表中的镜像都已下载并通过 SHA-256 和压缩完整性检查，软件包已核对 manifest，**尚未在实机启动验证**。镜像 `.img.gz` 文件同名，下载时按 Artifact 名称区分。Actions Artifacts 有保留期限；要长期留存，把镜像与 `sha256sums` 一并下载备份。
 
 ## 实机和组网待办
 
@@ -30,6 +31,17 @@ Wyse 5070 使用 ImmortalWrt `v25.12.2`、`x86/64` 的 `generic` 目标和 UEFI 
 ## 缓存验证进度
 
 - **GitHub 托管基线**：基础版和完整版各保存了约 188 MiB 的工具链缓存。#4 更换了配置，因此工具链未命中。#4 的下载与工具链阶段耗时 **1:09:51**，固件编译耗时 **27:12**。768 MiB 是托管构建的 ccache 本地上限；扣除继承统计，#4 本轮命中 **3,585 / 28,327（12.66%）**，新增 **1,523 次清理**。
-- **下一次本地验证**：获得批准并推送后，用 `runner=local`、`profile=full`、`clean_cache=false` 连跑两次。首轮建缓存，次轮核对 `Exact toolchain cache hit`、`make prepare` 和固件编译耗时、ccache 命中率和清理次数、磁盘用量与 Artifacts。以两次本地构建作冷热对照；#4 用的是另一套机器和环境，只作背景参考。工作流在固件编译前只清零 ccache 统计，保留缓存对象。
+- **本地冷热对照**：两轮均用工作流提交 `178f214`，`runner=local`、`profile=full`、`clean_cache=false`。总耗时从 **1:02:51** 降到 **29:49**，减少 **33:02（约 53%）**。#4 用的是另一套机器和环境，只作背景参考。
+
+| 指标 | #5 冷构建 | #6 热构建 |
+|---|---:|---:|
+| 工具链归档精确命中 | 否 | 是 |
+| 下载与工具链阶段 | 46:46 | 13:47 |
+| `make prepare` | 42:25 | 13:20 |
+| 固件编译阶段 | 13:58 | 13:45 |
+| ccache 命中率（可缓存调用） | 2,262 / 14,975（15.11%） | 3,146 / 14,972（21.01%） |
+| ccache 日志容量 | 0.9 / 16 GiB | 1.6 / 16 GiB |
+
+节省的时间主要来自下载和工具链阶段；热跑的 `make prepare` 仍花约 13 分钟编译内核（日志 `target/linux/compile` 约 777 秒）。两轮均未在日志中报告 ccache 清理；命中率包含每轮内的重复调用。热跑后用 `du -sh` 看，持久目录中 ccache 约 1.7 GiB、下载包约 1.3 GiB、工具链归档约 596 MiB。目前没有必要上调 16 GiB；若以后继续优化耗时，先看如何安全复用内核构建产物。
 
 仓库公开；路由器登录信息、私钥、Wi-Fi 凭据、代理订阅和节点配置通过私密渠道迁移。
