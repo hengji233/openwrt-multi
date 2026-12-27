@@ -6,7 +6,7 @@
 
 在 GitHub 仓库的 **Actions → Build ImmortalWrt x86/64 → Run workflow** 手动启动。完成后从本次运行的 **Artifacts** 下载镜像、SHA-256、软件包清单、最终配置及源码和 feeds 版本。首次建议用 U 盘从 F12 菜单启动，确认内置网口、LuCI 和内置盘识别。
 
-`profile` 可选 `base`（基础版）或 `full`（主路由版）。完整版预装 PassWall2、XTLS 官方 Xray、SmartDNS 及其 LuCI 页面、`tcpdump`。具体 VLAN 和代理节点在实机上配置。
+`profile` 可选 `base`（基础版）、`full`（主路由版）或 `full-docker`（主路由加 Docker 和 Home Assistant 管理页）。`full` 预装 PassWall2、XTLS 官方 Xray、SmartDNS 及其 LuCI 页面、`tcpdump`。`full-docker` 另外预装 Docker Engine、CLI、Compose、Dockerman、`block-mount` 和 iStoreOS/LinkEase 的 `luci-app-homeassistant`。挂载 Docker 数据盘后，在 LuCI 的 **服务 → Home Assistant** 设置配置目录，再安装官方 Home Assistant Container。HACS 可手动安装。具体 VLAN 和代理节点在实机上配置。
 
 每次构建先校验上游源码提交，使用该版本固定的 feeds。工具链缓存按环境、上游提交和最终配置隔离。选择默认的 `runner=github-hosted` 时，使用 GitHub Actions 缓存，ccache 上限为 768 MiB，缓存键按周刷新。构建日志在失败运行的 Artifacts 中提供。
 

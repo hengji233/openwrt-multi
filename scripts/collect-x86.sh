@@ -13,9 +13,13 @@ if (( ${#images[@]} != 1 || ${#manifests[@]} != 1 )); then
 fi
 
 required_packages=(apk-openssl kmod-r8168 luci-base luci-mod-admin-full uhttpd uhttpd-mod-ubus)
-if [[ "$BUILD_PROFILE" == full ]]; then
+if [[ "$BUILD_PROFILE" == full || "$BUILD_PROFILE" == full-docker ]]; then
   required_packages+=(luci-app-passwall2 xray-core v2ray-geoip v2ray-geosite
     kmod-nft-tproxy luci-app-smartdns smartdns tcpdump)
+fi
+if [[ "$BUILD_PROFILE" == full-docker ]]; then
+  required_packages+=(block-mount dockerd docker docker-compose luci-app-dockerman
+    luci-app-homeassistant luci-compat luci-lib-taskd luci-lib-xterm taskd)
 fi
 
 for package in "${required_packages[@]}"; do

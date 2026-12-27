@@ -20,6 +20,12 @@ Wyse 5070 使用 ImmortalWrt `v25.12.2`、`x86/64` 的 `generic` 目标和 UEFI 
 2. 5070 接管主路由，旧设备转纯 AP。规划由 5070 提供 VLAN 网关、DHCP/DNS 和防火墙，AP 负责 SSID 到 VLAN 的桥接，并通过独立管理 VLAN 管理。尚未确定实际 VLAN ID、网口映射和 WAN 是否与 LAN 复用；配置前留一条可直连的管理路径。
 3. 后续机型已确认有 ImmortalWrt 25.12.2 上游支持：[树莓派 4B](https://downloads.immortalwrt.org/releases/25.12.2/targets/bcm27xx/bcm2711/profiles.json) 用 `bcm27xx/bcm2711`、`rpi-4`；[小米 CR6608](https://downloads.immortalwrt.org/releases/25.12.2/targets/ramips/mt7621/profiles.json) 用 `ramips/mt7621`、`xiaomi_mi-router-cr6608`。两者尚未加入本仓库的 Actions。
 
+## 后续规划：Home Assistant
+
+- `full-docker` 叠加 `full`、Docker、`block-mount`、Dockerman 和 iStoreOS/LinkEase 的专用 `luci-app-homeassistant`。应用和任务服务源码固定到提交。在 LuCI 的 **服务 → Home Assistant** 首次部署时拉取[官方 Home Assistant Container](https://www.home-assistant.io/installation/linux/#install-home-assistant-container)，让容器和固件分别升级。HACS 仅手动启用。需要 Supervisor 和应用（Add-ons）时，考虑单独设备或虚拟机运行 Home Assistant OS。
+- 正式部署前确定系统盘布局。当前根分区仍为 300 MiB，建议评估固定 2 GiB 的系统根分区，并在独立 ext4 数据分区上挂载 `/opt`：Docker 默认使用 `/opt/docker`，Home Assistant 的 `/config` 可绑定到 `/opt/homeassistant/config`。验证数据盘先于 Docker 挂载，另做离盘备份，并在虚拟机演练固件升级后数据仍可用。
+- `full-docker` 尚待整包编译和启动验证；目前未改分区大小。
+
 ## 本地 Runner 交接
 
 - **环境**：Ubuntu 22.04 WSL2，仓库级 Runner 名称 `wyse-5070-wsl`，标签 `wyse-5070`；由 `wyse-github-runner.service` 以 `github-runner` 用户运行。GitHub 已确认在线、等待任务。已安装编译依赖，使用 Runner 用户验证了 64 位 C、32 位 C++、`fakeroot` 和 Python 依赖。

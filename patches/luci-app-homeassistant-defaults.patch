@@ -1,0 +1,20 @@
+--- a/root/etc/config/homeassistant
++++ b/root/etc/config/homeassistant
+@@ -3 +3 @@
+-	option 'image_name' 'homeassistant/home-assistant:latest'
++	option 'image_name' 'ghcr.io/home-assistant/home-assistant:stable'
+--- a/luasrc/model/cbi/homeassistant/config.lua
++++ b/luasrc/model/cbi/homeassistant/config.lua
+@@ -29 +29 @@
+-o.default = "homeassistant/home-assistant:latest"
++o.default = "ghcr.io/home-assistant/home-assistant:stable"
+--- a/root/usr/libexec/istorec/homeassistant.sh
++++ b/root/usr/libexec/istorec/homeassistant.sh
+@@ -62,7 +61,0 @@
+-
+-  RET=$?
+-  if [ "$RET" = "0" ]; then
+-    echo "Wait 10 seconds for homeassistant boot..."
+-    sleep 10
+-    do_hacs_install
+-  fi

@@ -9,6 +9,7 @@ on:
         options:
           - base
           - full
+          - full-docker
         default: base
       runner:
         description: Build on GitHub or on the Wyse project's local runner
@@ -33,9 +34,12 @@ env:
   IMMORTALWRT_TAG: v25.12.2
   IMMORTALWRT_COMMIT: 4fc16f2985a358bd43bb522e43f05395fcbd6ed5
   PASSWALL2_COMMIT: 73964c0cc6e7adddfa96a728515c5a7eb936dd0c
+  HOMEASSISTANT_LUCI_COMMIT: a9e85b35cb33ab3cc18039e6f648f1b2c0ae00d6
+  ISTORE_TASKS_COMMIT: 326d21c5a9246f7828db4314349fb2483faf10b0
   CCACHE_DIR: ${{ github.workspace }}/openwrt/.ccache
   CCACHE_MAXSIZE: ${{ inputs.runner == 'local' && (vars.WYSE_CCACHE_MAXSIZE || '16GiB') || '768MiB' }}
   BUILD_PROFILE: ${{ inputs.profile }}
+  BUILD_FULL: ${{ inputs.profile == 'full' || inputs.profile == 'full-docker' }}
 
 jobs:
   firmware:
@@ -88,18 +92,29 @@ jobs:
             https://github.com/immortalwrt/immortalwrt.git openwrt
           cd openwrt
           test "$(git rev-parse HEAD)" = "$IMMORTALWRT_COMMIT"
-          if [[ "$BUILD_PROFILE" == full ]]; then
+          if [[ "$BUILD_FULL" == true ]]; then
             cp feeds.conf.default feeds.conf
             printf '\nsrc-git passwall2 https://github.com/Openwrt-Passwall/openwrt-passwall2.git^%s\n' \
               "$PASSWALL2_COMMIT" >> feeds.conf
           fi
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-          if [[ "$BUILD_PROFILE" == full ]]; then
+          if [[ "$BUILD_FULL" == true ]]; then
             test "$(git -C feeds/passwall2 rev-parse HEAD)" = "$PASSWALL2_COMMIT"
             # Use XTLS's pinned x86_64 executable instead of the feed's older source build.
             unlink package/feeds/packages/xray-core
             cp -R "$GITHUB_WORKSPACE/packages/xray-core" package/
+          fi
+          if [[ "$BUILD_PROFILE" == full-docker ]]; then
+            curl -fsSL "https://codeload.github.com/linkease/openwrt-app-actions/tar.gz/$HOMEASSISTANT_LUCI_COMMIT" |
+              tar -xz -C package --strip-components=2 \
+                "openwrt-app-actions-$HOMEASSISTANT_LUCI_COMMIT/applications/luci-app-homeassistant"
+            istore_prefix="istore-$ISTORE_TASKS_COMMIT/luci"
+            curl -fsSL "https://codeload.github.com/linkease/istore/tar.gz/$ISTORE_TASKS_COMMIT" |
+              tar -xz -C package --strip-components=2 \
+                "$istore_prefix/luci-lib-taskd" "$istore_prefix/luci-lib-xterm" "$istore_prefix/taskd"
+            patch -d package/luci-app-homeassistant -p1 \
+              < "$GITHUB_WORKSPACE/patches/luci-app-homeassistant-defaults.patch"
           fi
 
       - name: Configure Wyse 5070 image
@@ -108,8 +123,11 @@ jobs:
           # OpenWrt's prerequisite check requires a build umask such as 0022.
           umask 022
           cp "$GITHUB_WORKSPACE/configs/wyse-5070.config" .config
-          if [[ "$BUILD_PROFILE" == full ]]; then
+          if [[ "$BUILD_FULL" == true ]]; then
             cat "$GITHUB_WORKSPACE/configs/wyse-5070-full.config" >> .config
+          fi
+          if [[ "$BUILD_PROFILE" == full-docker ]]; then
+            cat "$GITHUB_WORKSPACE/configs/wyse-5070-docker.config" >> .config
           fi
           if [[ -n "${WYSE_CACHE_ROOT:-}" ]]; then
             printf '\nCONFIG_CCACHE_DIR="%s"\nCONFIG_DOWNLOAD_FOLDER="%s"\n' \
@@ -125,13 +143,19 @@ jobs:
             PACKAGE_luci-mod-admin-full PACKAGE_uhttpd PACKAGE_uhttpd-mod-ubus; do
             grep -Fx "CONFIG_${symbol}=y" .config
           done
-          if [[ "$BUILD_PROFILE" == full ]]; then
+          if [[ "$BUILD_FULL" == true ]]; then
             for symbol in PACKAGE_luci-app-passwall2 \
               PACKAGE_luci-app-passwall2_Basic_Core_Xray \
               PACKAGE_luci-app-passwall2_Nftables_Transparent_Proxy \
               PACKAGE_kmod-nft-tproxy PACKAGE_xray-core PACKAGE_v2ray-geoip \
               PACKAGE_v2ray-geosite PACKAGE_luci-app-smartdns PACKAGE_smartdns PACKAGE_tcpdump; do
               grep -Fx "CONFIG_${symbol}=y" .config
+            done
+          fi
+          if [[ "$BUILD_PROFILE" == full-docker ]]; then
+            for package in block-mount dockerd docker docker-compose luci-app-dockerman \
+              luci-app-homeassistant luci-compat luci-lib-taskd luci-lib-xterm taskd; do
+              grep -Fx "CONFIG_PACKAGE_${package}=y" .config
             done
           fi
 
