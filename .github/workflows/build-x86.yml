@@ -102,10 +102,17 @@ jobs:
 
       - name: Download sources and build toolchain
         working-directory: openwrt
+        env:
+          TOOLCHAIN_CACHE_HIT: ${{ steps.toolchain.outputs.cache-hit }}
         run: |
           make download -j8 V=s 2>&1 | tee "$RUNNER_TEMP/download.log"
-          make -j"$(nproc)" tools/compile toolchain/compile V=s \
-            2>&1 | tee "$RUNNER_TEMP/toolchain.log"
+          if [[ "$TOOLCHAIN_CACHE_HIT" == true ]]; then
+            # A fresh checkout gives unchanged sources newer mtimes than the cached stamps.
+            find staging_dir/host/stamp staging_dir/toolchain-*/stamp -maxdepth 1 \
+              -type f \( -name '.tools_compile*' -o -name '.toolchain_compile' \) \
+              -exec touch {} +
+          fi
+          make -j"$(nproc)" prepare V=s 2>&1 | tee "$RUNNER_TEMP/toolchain.log"
 
       - name: Save host tools and cross-toolchain
         if: ${{ !inputs.clean_cache && steps.toolchain.outputs.cache-hit != 'true' }}
