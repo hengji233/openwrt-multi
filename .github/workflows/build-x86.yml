@@ -10,8 +10,15 @@ on:
           - base
           - full
         default: base
+      runner:
+        description: Build on GitHub or on the Wyse project's local runner
+        type: choice
+        options:
+          - github-hosted
+          - local
+        default: github-hosted
       clean_cache:
-        description: Skip restoring and saving build caches
+        description: Build without reusing or saving persistent caches
         type: boolean
         default: false
 
@@ -26,12 +33,13 @@ env:
   IMMORTALWRT_TAG: v25.12.2
   IMMORTALWRT_COMMIT: 4fc16f2985a358bd43bb522e43f05395fcbd6ed5
   PASSWALL2_COMMIT: 73964c0cc6e7adddfa96a728515c5a7eb936dd0c
-  CCACHE_MAXSIZE: 768MiB
+  CCACHE_DIR: ${{ github.workspace }}/openwrt/.ccache
+  CCACHE_MAXSIZE: ${{ inputs.runner == 'local' && (vars.WYSE_CCACHE_MAXSIZE || '16GiB') || '768MiB' }}
   BUILD_PROFILE: ${{ inputs.profile }}
 
 jobs:
   firmware:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(inputs.runner == 'local' && '["self-hosted","Linux","X64","wyse-5070"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 350
     defaults:
       run:
@@ -43,7 +51,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Prepare runner
+      - name: Prepare GitHub-hosted runner
+        if: ${{ inputs.runner != 'local' }}
         run: |
           df -h "$GITHUB_WORKSPACE"
           # Leave the runner's Node.js and npm installations available for builds.
@@ -54,6 +63,24 @@ jobs:
             gettext git libncurses-dev libssl-dev python3-setuptools python3-pyelftools \
             rsync swig unzip zlib1g-dev file wget libelf-dev zstd
           df -h "$GITHUB_WORKSPACE"
+
+      - name: Prepare local cache directories
+        if: ${{ inputs.runner == 'local' }}
+        env:
+          CLEAN_CACHE: ${{ inputs.clean_cache }}
+        run: |
+          cache_root="$HOME/.cache/wyse-5070"
+          if [[ "$CLEAN_CACHE" == true ]]; then
+            cache_root=$(mktemp -d "$RUNNER_TEMP/wyse-cache.XXXXXX")
+          fi
+          mkdir -p "$cache_root"/{ccache,dl,toolchain}
+          {
+            echo "CCACHE_DIR=$cache_root/ccache"
+            echo "WYSE_CACHE_ROOT=$cache_root"
+            echo "WYSE_BUILD_JOBS=4"
+          } >> "$GITHUB_ENV"
+          echo "Local ccache limit: $CCACHE_MAXSIZE"
+          df -h "$GITHUB_WORKSPACE" "$cache_root"
 
       - name: Fetch pinned source and feeds
         run: |
@@ -78,11 +105,21 @@ jobs:
       - name: Configure Wyse 5070 image
         working-directory: openwrt
         run: |
+          # OpenWrt's prerequisite check requires a build umask such as 0022.
+          umask 022
           cp "$GITHUB_WORKSPACE/configs/wyse-5070.config" .config
           if [[ "$BUILD_PROFILE" == full ]]; then
             cat "$GITHUB_WORKSPACE/configs/wyse-5070-full.config" >> .config
           fi
+          if [[ -n "${WYSE_CACHE_ROOT:-}" ]]; then
+            printf '\nCONFIG_CCACHE_DIR="%s"\nCONFIG_DOWNLOAD_FOLDER="%s"\n' \
+              "$CCACHE_DIR" "$WYSE_CACHE_ROOT/dl" >> .config
+          fi
           make defconfig
+          if [[ -n "${WYSE_CACHE_ROOT:-}" ]]; then
+            grep -Fx "CONFIG_CCACHE_DIR=\"$CCACHE_DIR\"" .config
+            grep -Fx "CONFIG_DOWNLOAD_FOLDER=\"$WYSE_CACHE_ROOT/dl\"" .config
+          fi
           for symbol in TARGET_x86 TARGET_x86_64 GRUB_EFI_IMAGES TARGET_ROOTFS_EXT4FS \
             TARGET_IMAGES_GZIP USE_APK CCACHE PACKAGE_kmod-r8168 PACKAGE_luci \
             PACKAGE_luci-mod-admin-full PACKAGE_uhttpd PACKAGE_uhttpd-mod-ubus; do
@@ -116,7 +153,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Restore host tools and cross-toolchain
-        if: ${{ !inputs.clean_cache }}
+        if: ${{ inputs.runner != 'local' && !inputs.clean_cache }}
         id: toolchain
         uses: actions/cache/restore@v5
         with:
@@ -126,7 +163,7 @@ jobs:
           key: ${{ steps.keys.outputs.toolchain }}
 
       - name: Restore C/C++ compiler cache
-        if: ${{ !inputs.clean_cache }}
+        if: ${{ inputs.runner != 'local' && !inputs.clean_cache }}
         id: ccache
         uses: actions/cache/restore@v5
         with:
@@ -136,22 +173,39 @@ jobs:
             ${{ steps.keys.outputs.ccache-prefix }}
             ${{ steps.keys.outputs.ccache-family }}
 
+      - name: Restore local host tools and cross-toolchain
+        if: ${{ inputs.runner == 'local' && !inputs.clean_cache }}
+        id: local-toolchain
+        working-directory: openwrt
+        env:
+          TOOLCHAIN_KEY: ${{ steps.keys.outputs.toolchain }}
+        run: |
+          archive="$WYSE_CACHE_ROOT/toolchain/$TOOLCHAIN_KEY.tar"
+          if [[ -f "$archive" ]]; then
+            tar -xf "$archive"
+            echo "cache-hit=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Download sources and build toolchain
         working-directory: openwrt
         env:
-          TOOLCHAIN_CACHE_HIT: ${{ steps.toolchain.outputs.cache-hit }}
+          TOOLCHAIN_CACHE_HIT: ${{ steps.local-toolchain.outputs.cache-hit || steps.toolchain.outputs.cache-hit }}
         run: |
-          make download -j8 V=s 2>&1 | tee "$RUNNER_TEMP/download.log"
+          umask 022
+          echo "Exact toolchain cache hit: ${TOOLCHAIN_CACHE_HIT:-false}"
+          make download -j"${WYSE_BUILD_JOBS:-8}" V=s 2>&1 | tee "$RUNNER_TEMP/download.log"
           if [[ "$TOOLCHAIN_CACHE_HIT" == true ]]; then
             # A fresh checkout gives unchanged sources newer mtimes than the cached stamps.
             find staging_dir/host/stamp staging_dir/toolchain-*/stamp -maxdepth 1 \
               -type f \( -name '.tools_compile*' -o -name '.toolchain_compile' \) \
               -exec touch {} +
           fi
-          make -j"$(nproc)" prepare V=s 2>&1 | tee "$RUNNER_TEMP/toolchain.log"
+          SECONDS=0
+          make -j"${WYSE_BUILD_JOBS:-$(nproc)}" prepare V=s 2>&1 | tee "$RUNNER_TEMP/toolchain.log"
+          echo "make prepare elapsed: ${SECONDS}s"
 
       - name: Save host tools and cross-toolchain
-        if: ${{ !inputs.clean_cache && steps.toolchain.outputs.cache-hit != 'true' }}
+        if: ${{ inputs.runner != 'local' && !inputs.clean_cache && steps.toolchain.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v5
         with:
           path: |
@@ -159,17 +213,31 @@ jobs:
             openwrt/staging_dir/toolchain-*
           key: ${{ steps.keys.outputs.toolchain }}
 
+      - name: Save local host tools and cross-toolchain
+        if: ${{ inputs.runner == 'local' && !inputs.clean_cache && steps.local-toolchain.outputs.cache-hit != 'true' }}
+        working-directory: openwrt
+        env:
+          TOOLCHAIN_KEY: ${{ steps.keys.outputs.toolchain }}
+        run: |
+          archive="$WYSE_CACHE_ROOT/toolchain/$TOOLCHAIN_KEY.tar"
+          staging_archive=$(mktemp "$archive.XXXXXX")
+          trap 'rm -f -- "$staging_archive"' EXIT
+          tar -cf "$staging_archive" staging_dir/host staging_dir/toolchain-*
+          mv "$staging_archive" "$archive"
+
       - name: Compile firmware
         working-directory: openwrt
         run: |
-          make -j"$(nproc)" V=s 2>&1 | tee "$RUNNER_TEMP/firmware.log"
+          umask 022
+          # Keep cached objects, but count only compiler calls from this firmware build.
+          staging_dir/host/bin/ccache --zero-stats
+          make -j"${WYSE_BUILD_JOBS:-$(nproc)}" V=s 2>&1 | tee "$RUNNER_TEMP/firmware.log"
 
       - name: Report compiler cache and disk usage
         if: ${{ !cancelled() }}
         run: |
           if [[ -x openwrt/staging_dir/host/bin/ccache ]]; then
-            CCACHE_DIR="$GITHUB_WORKSPACE/openwrt/.ccache" \
-              openwrt/staging_dir/host/bin/ccache --show-stats
+            openwrt/staging_dir/host/bin/ccache --show-stats
           fi
           df -h "$GITHUB_WORKSPACE"
 
@@ -187,7 +255,7 @@ jobs:
           compression-level: 0
 
       - name: Save C/C++ compiler cache
-        if: ${{ !inputs.clean_cache && steps.ccache.outputs.cache-hit != 'true' }}
+        if: ${{ inputs.runner != 'local' && !inputs.clean_cache && steps.ccache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v5
         with:
           path: openwrt/.ccache

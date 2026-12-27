@@ -8,4 +8,20 @@
 
 `profile` 可选 `base`（基础版）或 `full`（主路由版）。完整版预装 PassWall2、XTLS 官方 Xray、SmartDNS 及其 LuCI 页面、`tcpdump`。具体 VLAN 和代理节点在实机上配置。
 
-每次构建先校验上游源码提交，使用该版本固定的 feeds。交叉工具链和 C/C++ 编译缓存分别保存；工具链缓存按环境、上游提交和最终配置隔离，ccache 上限为 768 MiB，按周刷新。需要排查缓存问题时启用 `clean_cache`，本次运行不恢复或保存缓存。构建日志在失败运行的 Artifacts 中提供。
+每次构建先校验上游源码提交，使用该版本固定的 feeds。工具链缓存按环境、上游提交和最终配置隔离。选择默认的 `runner=github-hosted` 时，使用 GitHub Actions 缓存，ccache 上限为 768 MiB，缓存键按周刷新。构建日志在失败运行的 Artifacts 中提供。
+
+### 本地 Runner 和缓存
+
+在仓库中注册带 `wyse-5070` 标签的 Linux x64 Runner。Ubuntu 上先由管理员一次性安装编译依赖，构建任务本身不需要 `sudo`：
+
+```bash
+sudo apt-get update
+sudo apt-get install -y \
+  build-essential clang flex bison g++ gawk gcc-multilib g++-multilib \
+  gettext git libncurses-dev libssl-dev python3-setuptools python3-pyelftools \
+  rsync swig unzip zlib1g-dev file wget libelf-dev zstd
+```
+
+Runner 在线后，手动运行工作流并选择 `runner=local`。ccache、源码下载包和工具链保存在 Runner 用户的 `~/.cache/wyse-5070/`，不会被下次 checkout 清理，也不上传到 GitHub 缓存。ccache 默认上限为 **16 GiB**；可在仓库 **Settings → Secrets and variables → Actions → Variables** 设置 `WYSE_CCACHE_MAXSIZE`（例如 `8GiB` 或 `32GiB`）。该上限只限制 ccache，源码包、工具链和本轮构建目录另占磁盘。WSL 上也要核对虚拟盘所在的 Windows 分区剩余空间。
+
+排查缓存时可启用 `clean_cache`：本地模式使用当轮临时缓存，GitHub 托管模式跳过恢复和保存；以往的缓存会保留。

@@ -1,6 +1,6 @@
 # 项目交接：Wyse 5070 固件
 
-更新于 2026-12-27。项目代码和文档在 [hengji233/openwrt-multi](https://github.com/hengji233/openwrt-multi) 的 `main` 分支。换电脑后克隆仓库，或在已有副本拉取 `main`，把本页作为新会话的入口。源码编译走 GitHub Actions，本地不需要复制 ImmortalWrt 源码树或编译缓存。
+更新于 2026-12-27。仓库是 [hengji233/openwrt-multi](https://github.com/hengji233/openwrt-multi)。**本地 Runner 已上线，编译依赖已装；本地固件和缓存性能尚待实际构建验证。** 在这台电脑开新会话时，先读本页并运行 `git status --short --branch`。
 
 ## 已完成
 
@@ -19,10 +19,17 @@ Wyse 5070 使用 ImmortalWrt `v25.12.2`、`x86/64` 的 `generic` 目标和 UEFI 
 2. 5070 接管主路由，旧设备转纯 AP。规划由 5070 提供 VLAN 网关、DHCP/DNS 和防火墙，AP 负责 SSID 到 VLAN 的桥接，并通过独立管理 VLAN 管理。尚未确定实际 VLAN ID、网口映射和 WAN 是否与 LAN 复用；配置前留一条可直连的管理路径。
 3. 后续机型已确认有 ImmortalWrt 25.12.2 上游支持：[树莓派 4B](https://downloads.immortalwrt.org/releases/25.12.2/targets/bcm27xx/bcm2711/profiles.json) 用 `bcm27xx/bcm2711`、`rpi-4`；[小米 CR6608](https://downloads.immortalwrt.org/releases/25.12.2/targets/ramips/mt7621/profiles.json) 用 `ramips/mt7621`、`xiaomi_mi-router-cr6608`。两者尚未加入本仓库的 Actions。
 
+## 本地 Runner 交接
+
+- **环境**：Ubuntu 22.04 WSL2，仓库级 Runner 名称 `wyse-5070-wsl`，标签 `wyse-5070`；由 `wyse-github-runner.service` 以 `github-runner` 用户运行。GitHub 已确认在线、等待任务。已安装编译依赖，使用 Runner 用户验证了 64 位 C、32 位 C++、`fakeroot` 和 Python 依赖。
+- **磁盘**：Runner 工作目录 `/var/lib/wyse-github-runner/` 在 Linux ext4 上，底层虚拟盘是 `F:\WSL\Ubuntu-22.04\ext4.vhdx`。本地缓存写到 `/var/lib/wyse-github-runner/.cache/wyse-5070/` 后会占用 F 盘空间，和能否直接访问 `/mnt/f` 无关。核查时 Windows F 盘约有 721 GiB 可用。
+- **隔离和 DNS**：服务最初屏蔽整个 `/mnt`，导致无法读取 `/etc/resolv.conf` 指向的 `/mnt/wsl/resolv.conf`。现有 `/etc/systemd/system/wyse-github-runner.service.d/10-wsl.conf` 保留对 Windows 盘和 WSL 互操作的隔离，同时允许读取 DNS。若再次离线，先用 `systemctl status wyse-github-runner.service`、`journalctl -u wyse-github-runner.service -n 40` 和 GitHub 仓库的 Runner 列表核对。
+- **工作流**：默认 `runner=github-hosted`；手动选 `runner=local` 才走本机。本地模式保留干净 checkout，将 ccache、源码下载包和工具链放到工作区外，构建使用 4 个并行任务。ccache 默认 16 GiB，可用仓库变量 `WYSE_CCACHE_MAXSIZE` 调整；它不限制源码包、工具链或构建目录。`clean_cache` 使用临时目录或跳过 GitHub 缓存，不删除既有缓存。配置和依赖安装见 [README](../README.md#本地-runner-和缓存)。
+- **已验证**：`actionlint`、Bash 语法、checkout 后缓存保留、工具链归档恢复及临时缓存隔离均已验证。这些检查不代替实际固件构建。
+
 ## 缓存验证进度
 
-- **工具链**按 Runner 环境、源码提交和最终配置隔离。基础版和完整版均已保存各自约 188 MiB 的缓存。#4 相对 #3 换了配置，因此工具链未命中；同配置热构建的恢复及耗时尚未验证。
-- **`ccache`** 当前由工作流的 `CCACHE_MAXSIZE: 768MiB` 限制。这是 Runner 工作目录上限，不是 GitHub 缓存配额。#4 恢复了 #3 的 C/C++ 缓存，并保存了自己的缓存。#4 日志的 12.31% 包含继承统计；扣除 #3 后，#4 本轮命中 **3,585 / 28,327（12.66%）**，其中也可能包含本轮内的重复调用。缓存接近上限，#4 本轮增加 **1,523 次清理**。
-- **下一次性能验证**：用相同源码和 `full` 配置热跑，恢复后、编译前清零统计，再对比工具链阶段耗时和实际命中率。若仍频繁清理，再试 2 GiB。本次只记录结果，尚未调大上限。`clean_cache` 仅跳过本次恢复和保存，不删除已有缓存。
+- **GitHub 托管基线**：基础版和完整版各保存了约 188 MiB 的工具链缓存。#4 更换了配置，因此工具链未命中。#4 的下载与工具链阶段耗时 **1:09:51**，固件编译耗时 **27:12**。768 MiB 是托管构建的 ccache 本地上限；扣除继承统计，#4 本轮命中 **3,585 / 28,327（12.66%）**，新增 **1,523 次清理**。
+- **下一次本地验证**：获得批准并推送后，用 `runner=local`、`profile=full`、`clean_cache=false` 连跑两次。首轮建缓存，次轮核对 `Exact toolchain cache hit`、`make prepare` 和固件编译耗时、ccache 命中率和清理次数、磁盘用量与 Artifacts。以两次本地构建作冷热对照；#4 用的是另一套机器和环境，只作背景参考。工作流在固件编译前只清零 ccache 统计，保留缓存对象。
 
 仓库公开；路由器登录信息、私钥、Wi-Fi 凭据、代理订阅和节点配置通过私密渠道迁移。
