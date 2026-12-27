@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+output=${1:?pass an output directory}
+target=bin/targets/x86/64
+shopt -s nullglob
+images=("$target"/*-x86-64-generic-ext4-combined-efi.img.gz)
+manifests=("$target"/*-x86-64.manifest "$target"/*-x86-64-generic.manifest)
+
+if (( ${#images[@]} != 1 || ${#manifests[@]} != 1 )); then
+  echo "Expected one x86/64 ext4 UEFI image and its package manifest" >&2
+  exit 1
+fi
+
+for package in apk-openssl kmod-r8168 luci-base luci-mod-admin-full uhttpd uhttpd-mod-ubus; do
+  if ! grep -q "^${package} - " "${manifests[0]}"; then
+    echo "Missing required package in the image: ${package}" >&2
+    exit 1
+  fi
+done
+
+gzip -t "${images[0]}"
+image_name=${images[0]##*/}
+(
+  cd "$target"
+  awk -v file="$image_name" '$2 == file || $2 == "*" file { print }' sha256sums \
+    | sha256sum --check --strict -
+)
+
+mkdir -p "$output"
+cp "${images[0]}" "${manifests[0]}" \
+  "$target"/{config,feeds,version}.buildinfo "$output/"
+cp .config "$output/build.config"
+
+{
+  printf 'ImmortalWrt %s\n' "$IMMORTALWRT_TAG"
+  printf 'Source commit: %s\n' "$(git rev-parse HEAD)"
+  printf 'Build configuration commit: %s\n' "$GITHUB_SHA"
+} > "$output/build-source.txt"
+
+(
+  cd "$output"
+  sha256sum "$image_name" > sha256sums
+)
