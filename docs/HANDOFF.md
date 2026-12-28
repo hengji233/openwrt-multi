@@ -1,8 +1,8 @@
 # 项目交接：Wyse 5070 固件
 
-更新于 2026-12-29。仓库是 [hengji233/openwrt-multi](https://github.com/hengji233/openwrt-multi)。**当前进度：4 GiB 的 `full-docker` #11 已编译、下载并校验，尚未做虚拟机或实机启动验证。**
+更新于 2026-12-29。仓库是 [hengji233/openwrt-multi](https://github.com/hengji233/openwrt-multi)。**当前进度：Wyse 5070 #11 和树莓派 4B #12 的 4 GiB `full-docker` 都已编译、下载并校验，尚未启动验证。**
 
-新会话先运行 `git status --short --branch`，然后读本页。Home Assistant 的代码和最新记录在 [`build/wyse-5070-homeassistant`](https://github.com/hengji233/openwrt-multi/tree/build/wyse-5070-homeassistant) 分支，尚未合入 `main`，从远端恢复时应使用该分支。
+新会话先运行 `git status --short --branch`，然后读本页。Wyse 的测试分支是 [`build/wyse-5070-homeassistant`](https://github.com/hengji233/openwrt-multi/tree/build/wyse-5070-homeassistant)，树莓派 4B 的测试分支是 [`build/rpi4b-homeassistant`](https://github.com/hengji233/openwrt-multi/tree/build/rpi4b-homeassistant)。两个测试分支均未合入 `main`。
 
 ## 已完成
 
@@ -18,6 +18,12 @@ Wyse 5070 使用 ImmortalWrt `v25.12.2`、`x86/64` 的 `generic` 目标和 UEFI 
 表中的镜像都已下载并通过 SHA-256 和压缩完整性检查，软件包已核对 manifest，**尚未在实机启动验证**。镜像 `.img.gz` 文件同名，下载时按 Artifact 名称区分。Actions Artifacts 有保留期限；要长期留存，把镜像与 `sha256sums` 一并下载备份。
 
 #11 的镜像、`sha256sums`、软件包清单和构建信息已另存到这台 WSL 的 `~/.local/share/wyse-5070/firmware/full-docker-4g-11/`，从该目录复验了校验和及 gzip 完整性。此目录在 Git 工作区外；若换电脑，请从上表的 Artifact 下载或复制这个目录。
+
+## 树莓派 4B 首版
+
+- [`full-docker` #12](https://github.com/hengji233/openwrt-multi/actions/runs/52385987587) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52385987587/artifacts/18091237136)。使用构建配置提交 `3e3190c`，本地 x64 Runner 首次交叉编译，ARM64 工具链未命中缓存，耗时 56 分 17 秒。期间只保留 Hyper-V 同步，WSL 日志未记录跳变，结束后已恢复 `systemd-timesyncd`。
+- `factory.img.gz` 和 `sysupgrade.img.gz` 各约 126 MiB，已验证 SHA-256、gzip、升级元数据和相同的 MBR 布局：64 MiB FAT 启动分区和 4 GiB ext4 根分区。软件包清单确认包含 ARM64 目标的 Xray、PassWall2、SmartDNS、Docker、Compose、Dockerman 和专用 Home Assistant 页面。
+- 两份镜像和构建信息已保存至 `~/.local/share/wyse-5070/firmware/rpi4b-full-docker-4g-12/`，本地副本已复验 SHA-256。下一步用测试盘刷入 `factory`，单独挂载 `/opt`，验证 LuCI 和 HA 容器，再演练同布局升级和数据保留。刷写说明见 [README](../README.md#树莓派-4b-测试版)。
 
 ## 启动、升级和组网待办
 
