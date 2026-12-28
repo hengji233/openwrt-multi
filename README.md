@@ -8,7 +8,7 @@
 
 `profile` 可选 `base`（基础版）、`full`（主路由版）或 `full-docker`（主路由加 Docker 和 Home Assistant 管理页）。`full` 预装 PassWall2、XTLS 官方 Xray、SmartDNS 及其 LuCI 页面、`tcpdump`。`full-docker` 另外预装 Docker Engine、CLI、Compose、Dockerman、`block-mount` 和 iStoreOS/LinkEase 的 `luci-app-homeassistant`。挂载 Docker 数据盘后，在 LuCI 的 **服务 → Home Assistant** 设置配置目录，再安装官方 Home Assistant Container。HACS 可手动安装。具体 VLAN 和代理节点在实机上配置。
 
-`full-docker` 使用 2 GiB 根分区，`base`、`full` 仍为 300 MiB。从旧布局切换之前请备份配置和磁盘数据；分区大小不匹配时，x86 的 `sysupgrade` 可能改为整盘写入。
+`full-docker` 使用 4 GiB 根分区和 32 MiB EFI 启动分区，`base`、`full` 的根分区仍为 300 MiB。镜像不会自动创建 `/opt` 数据分区。从旧布局（包括 2 GiB 测试版）切换之前请备份配置和磁盘数据；分区大小不匹配时，x86 的 `sysupgrade` 可能改为整盘写入。
 
 每次构建先校验上游源码提交，使用该版本固定的 feeds。工具链缓存按环境、上游提交和最终配置隔离。选择默认的 `runner=github-hosted` 时，使用 GitHub Actions 缓存，ccache 上限为 768 MiB，缓存键按周刷新。构建日志在失败运行的 Artifacts 中提供。
 
