@@ -11,6 +11,7 @@ Wyse 5070 使用 ImmortalWrt `v25.12.2`、`x86/64` 的 `generic` 目标和 UEFI 
 | 基础版 `base` | [#3](https://github.com/hengji233/openwrt-multi/actions/runs/52070063267) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52070063267/artifacts/17963056545) | 约 19 MiB；含 LuCI、`uhttpd` 和常见板载网卡驱动 `kmod-r8168`。 |
 | 主路由完整版 `full` | [#4](https://github.com/hengji233/openwrt-multi/actions/runs/52097348008) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52097348008/artifacts/17976230532) | 约 42 MiB；增加 PassWall2 `26.12.1`、XTLS 官方 x86_64 Xray `26.12.22`、SmartDNS `48.4` 及 LuCI 页面、`tcpdump`。不含独立 `smartdns-ui`。 |
 | 主路由完整版 `full`（本地 Runner） | [#5](https://github.com/hengji233/openwrt-multi/actions/runs/52120430462) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52120430462/artifacts/17982354979)；[#6](https://github.com/hengji233/openwrt-multi/actions/runs/52128186242) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52128186242/artifacts/17985235653) | 两轮均约 42 MiB，软件包清单一致。 |
+| 主路由加 Docker 和 Home Assistant 管理页 `full-docker` | [#8](https://github.com/hengji233/openwrt-multi/actions/runs/52193584696) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52193584696/artifacts/18012765764) | 测试分支，压缩镜像约 132 MiB；包含 `luci-app-homeassistant`、Dockerman、Docker 和 Compose。 |
 
 表中的镜像都已下载并通过 SHA-256 和压缩完整性检查，软件包已核对 manifest，**尚未在实机启动验证**。镜像 `.img.gz` 文件同名，下载时按 Artifact 名称区分。Actions Artifacts 有保留期限；要长期留存，把镜像与 `sha256sums` 一并下载备份。
 
@@ -23,7 +24,7 @@ Wyse 5070 使用 ImmortalWrt `v25.12.2`、`x86/64` 的 `generic` 目标和 UEFI 
 ## 后续规划：Home Assistant
 
 - `full-docker` 叠加 `full`、Docker、`block-mount`、Dockerman 和 iStoreOS/LinkEase 的专用 `luci-app-homeassistant`。应用和任务服务源码固定到提交。在 LuCI 的 **服务 → Home Assistant** 首次部署时拉取[官方 Home Assistant Container](https://www.home-assistant.io/installation/linux/#install-home-assistant-container)，让容器和固件分别升级。HACS 仅手动启用。需要 Supervisor 和应用（Add-ons）时，考虑单独设备或虚拟机运行 Home Assistant OS。
-- `full-docker` 用 2 GiB 根分区；`base` 和 `full` 仍用 300 MiB。[首次构建 #7](https://github.com/hengji233/openwrt-multi/actions/runs/52186758576) 的软件包编译成功，但约 364 MiB 的根文件系统装不进原先的 300 MiB 分区。跨布局刷写前备份配置和盘上数据。
+- [首次构建 #7](https://github.com/hengji233/openwrt-multi/actions/runs/52186758576) 的软件包编译成功，但约 364 MiB 的根文件系统装不进原先的 300 MiB 分区。#8 已通过镜像校验；实查 GPT 为 32 MiB EFI 分区和 2 GiB 根分区。正式部署偏好至少 4 GiB，尚未构建 4 GiB 版。`base` 和 `full` 仍用 300 MiB，跨布局刷写前备份配置和盘上数据。
 - 正式部署时，在独立 ext4 数据分区上挂载 `/opt`：Docker 默认使用 `/opt/docker`，Home Assistant 的 `/config` 可绑定到 `/opt/homeassistant/config`。验证数据盘先于 Docker 挂载，另做离盘备份，并在虚拟机演练固件升级后数据仍可用。
 
 ## 本地 Runner 交接
