@@ -127,6 +127,7 @@ jobs:
             cat "$GITHUB_WORKSPACE/configs/wyse-5070-full.config" >> .config
           fi
           if [[ "$BUILD_PROFILE" == full-docker ]]; then
+            sed -i '/^CONFIG_TARGET_ROOTFS_PARTSIZE=/d' .config
             cat "$GITHUB_WORKSPACE/configs/wyse-5070-docker.config" >> .config
           fi
           if [[ -n "${WYSE_CACHE_ROOT:-}" ]]; then
@@ -153,6 +154,7 @@ jobs:
             done
           fi
           if [[ "$BUILD_PROFILE" == full-docker ]]; then
+            grep -Fx 'CONFIG_TARGET_ROOTFS_PARTSIZE=2048' .config
             for package in block-mount dockerd docker docker-compose luci-app-dockerman \
               luci-app-homeassistant luci-compat luci-lib-taskd luci-lib-xterm taskd; do
               grep -Fx "CONFIG_PACKAGE_${package}=y" .config

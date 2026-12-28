@@ -23,8 +23,8 @@ Wyse 5070 使用 ImmortalWrt `v25.12.2`、`x86/64` 的 `generic` 目标和 UEFI 
 ## 后续规划：Home Assistant
 
 - `full-docker` 叠加 `full`、Docker、`block-mount`、Dockerman 和 iStoreOS/LinkEase 的专用 `luci-app-homeassistant`。应用和任务服务源码固定到提交。在 LuCI 的 **服务 → Home Assistant** 首次部署时拉取[官方 Home Assistant Container](https://www.home-assistant.io/installation/linux/#install-home-assistant-container)，让容器和固件分别升级。HACS 仅手动启用。需要 Supervisor 和应用（Add-ons）时，考虑单独设备或虚拟机运行 Home Assistant OS。
-- 正式部署前确定系统盘布局。当前根分区仍为 300 MiB，建议评估固定 2 GiB 的系统根分区，并在独立 ext4 数据分区上挂载 `/opt`：Docker 默认使用 `/opt/docker`，Home Assistant 的 `/config` 可绑定到 `/opt/homeassistant/config`。验证数据盘先于 Docker 挂载，另做离盘备份，并在虚拟机演练固件升级后数据仍可用。
-- `full-docker` 尚待整包编译和启动验证；目前未改分区大小。
+- `full-docker` 用 2 GiB 根分区；`base` 和 `full` 仍用 300 MiB。[首次构建 #7](https://github.com/hengji233/openwrt-multi/actions/runs/52186758576) 的软件包编译成功，但约 364 MiB 的根文件系统装不进原先的 300 MiB 分区。跨布局刷写前备份配置和盘上数据。
+- 正式部署时，在独立 ext4 数据分区上挂载 `/opt`：Docker 默认使用 `/opt/docker`，Home Assistant 的 `/config` 可绑定到 `/opt/homeassistant/config`。验证数据盘先于 Docker 挂载，另做离盘备份，并在虚拟机演练固件升级后数据仍可用。
 
 ## 本地 Runner 交接
 
