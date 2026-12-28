@@ -4,10 +4,17 @@ PKG_NAME:=xray-core
 PKG_VERSION:=26.12.22
 PKG_RELEASE:=1
 
-PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-linux-64.zip
+ifeq ($(ARCH),aarch64)
+  XRAY_ASSET:=linux-arm64-v8a
+  PKG_HASH:=8285bb6947cd549abdee391ec022860bdf1230a410b4fc57bd2ecbedbe9c4bd6
+else
+  XRAY_ASSET:=linux-64
+  PKG_HASH:=70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e
+endif
+
+PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-$(XRAY_ASSET).zip
 PKG_SOURCE_URL:=https://github.com/XTLS/Xray-core/releases/download/v$(PKG_VERSION)
-PKG_SOURCE_URL_FILE:=Xray-linux-64.zip
-PKG_HASH:=70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e
+PKG_SOURCE_URL_FILE:=Xray-$(XRAY_ASSET).zip
 PKG_LICENSE:=MPL-2.0
 PKG_LICENSE_FILES:=LICENSE
 
@@ -16,9 +23,9 @@ include $(INCLUDE_DIR)/package.mk
 define Package/xray-core
   SECTION:=net
   CATEGORY:=Network
-  TITLE:=Xray core (official XTLS Linux x86_64 release)
+  TITLE:=Xray core (official XTLS Linux release)
   URL:=https://github.com/XTLS/Xray-core
-  DEPENDS:=@x86_64 +ca-bundle
+  DEPENDS:=@(x86_64||aarch64) +ca-bundle
 endef
 
 # Preserve the upstream executable. GeoIP and GeoSite come from their own packages.

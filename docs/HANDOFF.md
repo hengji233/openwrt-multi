@@ -24,7 +24,7 @@ Wyse 5070 使用 ImmortalWrt `v25.12.2`、`x86/64` 的 `generic` 目标和 UEFI 
 1. 先在虚拟机测 #11：用 UEFI（关闭 Secure Boot）把镜像当启动盘，选 Intel E1000 网卡和隔离的 LAN。验证 LuCI 和 **服务 → Home Assistant** 页面、Docker 能启动，以及 `/opt` 单独挂载后能部署容器。演练同为 4 GiB 布局的升级，确认配置和数据分区可读。
 2. 再从 U 盘启动：解压 `.img.gz`，将 `.img` 写入 U 盘，5070 开机按 **F12** 选 UEFI USB。验证板载网口、LuCI、内置盘识别和断电后的自动启动。内置盘是否有 eMMC 尚未确认，可在 BIOS 或从 U 盘启动后用 `cat /proc/partitions` 查看是否有 `mmcblk*`。
 3. 5070 接管主路由，旧设备转纯 AP。规划由 5070 提供 VLAN 网关、DHCP/DNS 和防火墙，AP 负责 SSID 到 VLAN 的桥接，并通过独立管理 VLAN 管理。尚未确定实际 VLAN ID、网口映射和 WAN 是否与 LAN 复用；配置前留一条可直连的管理路径。
-4. 后续机型已确认有 ImmortalWrt 25.12.2 上游支持：[树莓派 4B](https://downloads.immortalwrt.org/releases/25.12.2/targets/bcm27xx/bcm2711/profiles.json) 用 `bcm27xx/bcm2711`、`rpi-4`；[小米 CR6608](https://downloads.immortalwrt.org/releases/25.12.2/targets/ramips/mt7621/profiles.json) 用 `ramips/mt7621`、`xiaomi_mi-router-cr6608`。两者尚未加入本仓库的 Actions。
+4. [树莓派 4B](https://downloads.immortalwrt.org/releases/25.12.2/targets/bcm27xx/bcm2711/profiles.json) 首版在 `build/rpi4b-homeassistant` 分支测试，配置与刷写说明见 [README](../README.md#树莓派-4b-测试版)。[小米 CR6608](https://downloads.immortalwrt.org/releases/25.12.2/targets/ramips/mt7621/profiles.json) 用 `ramips/mt7621`、`xiaomi_mi-router-cr6608`，尚未加入本仓库的 Actions。
 
 ## 后续规划：Home Assistant
 

@@ -1,10 +1,17 @@
-name: Build ImmortalWrt x86/64
+name: Build ImmortalWrt
 
 on:
   workflow_dispatch:
     inputs:
+      device:
+        description: Firmware target
+        type: choice
+        options:
+          - wyse-5070
+          - rpi4b
+        default: wyse-5070
       profile:
-        description: Wyse 5070 firmware package profile
+        description: Firmware package profile
         type: choice
         options:
           - base
@@ -38,6 +45,7 @@ env:
   ISTORE_TASKS_COMMIT: 326d21c5a9246f7828db4314349fb2483faf10b0
   CCACHE_DIR: ${{ github.workspace }}/openwrt/.ccache
   CCACHE_MAXSIZE: ${{ inputs.runner == 'local' && (vars.WYSE_CCACHE_MAXSIZE || '16GiB') || '768MiB' }}
+  BUILD_DEVICE: ${{ inputs.device || 'wyse-5070' }}
   BUILD_PROFILE: ${{ inputs.profile }}
   BUILD_FULL: ${{ inputs.profile == 'full' || inputs.profile == 'full-docker' }}
 
@@ -101,7 +109,7 @@ jobs:
           ./scripts/feeds install -a
           if [[ "$BUILD_FULL" == true ]]; then
             test "$(git -C feeds/passwall2 rev-parse HEAD)" = "$PASSWALL2_COMMIT"
-            # Use XTLS's pinned x86_64 executable instead of the feed's older source build.
+             # Use XTLS's pinned executable for the selected target.
             unlink package/feeds/packages/xray-core
             cp -R "$GITHUB_WORKSPACE/packages/xray-core" package/
           fi
@@ -117,12 +125,12 @@ jobs:
               < "$GITHUB_WORKSPACE/patches/luci-app-homeassistant-defaults.patch"
           fi
 
-      - name: Configure Wyse 5070 image
+      - name: Configure firmware image
         working-directory: openwrt
         run: |
           # OpenWrt's prerequisite check requires a build umask such as 0022.
           umask 022
-          cp "$GITHUB_WORKSPACE/configs/wyse-5070.config" .config
+          cp "$GITHUB_WORKSPACE/configs/$BUILD_DEVICE.config" .config
           if [[ "$BUILD_FULL" == true ]]; then
             cat "$GITHUB_WORKSPACE/configs/wyse-5070-full.config" >> .config
           fi
@@ -139,8 +147,14 @@ jobs:
             grep -Fx "CONFIG_CCACHE_DIR=\"$CCACHE_DIR\"" .config
             grep -Fx "CONFIG_DOWNLOAD_FOLDER=\"$WYSE_CACHE_ROOT/dl\"" .config
           fi
-          for symbol in TARGET_x86 TARGET_x86_64 GRUB_EFI_IMAGES TARGET_ROOTFS_EXT4FS \
-            TARGET_IMAGES_GZIP USE_APK CCACHE PACKAGE_kmod-r8168 PACKAGE_luci \
+          if [[ "$BUILD_DEVICE" == rpi4b ]]; then
+            target_symbols=(TARGET_bcm27xx TARGET_bcm27xx_bcm2711 TARGET_bcm27xx_bcm2711_DEVICE_rpi-4)
+            grep -Fx 'CONFIG_TARGET_KERNEL_PARTSIZE=64' .config
+          else
+            target_symbols=(TARGET_x86 TARGET_x86_64 GRUB_EFI_IMAGES PACKAGE_kmod-r8168)
+          fi
+          for symbol in "${target_symbols[@]}" TARGET_ROOTFS_EXT4FS \
+            TARGET_IMAGES_GZIP USE_APK CCACHE PACKAGE_luci \
             PACKAGE_luci-mod-admin-full PACKAGE_uhttpd PACKAGE_uhttpd-mod-ubus; do
             grep -Fx "CONFIG_${symbol}=y" .config
           done
@@ -169,7 +183,11 @@ jobs:
           # Installed host binaries must match the runner, workspace and build configuration.
           host=$( { uname -m; pwd; gcc -dumpfullversion; getconf GNU_LIBC_VERSION; } | sha256sum | cut -c1-16 )
           config=$(sha256sum .config | cut -c1-16)
-          family="v1-${ImageOS}-${RUNNER_ARCH}-x86-64-${host}-${IMMORTALWRT_COMMIT}"
+          target=x86-64
+          if [[ "$BUILD_DEVICE" == rpi4b ]]; then
+            target=bcm27xx-bcm2711
+          fi
+          family="v1-${ImageOS}-${RUNNER_ARCH}-${target}-${host}-${IMMORTALWRT_COMMIT}"
           scope="${family}-${config}"
           {
             echo "toolchain=toolchain-${scope}"
@@ -270,12 +288,12 @@ jobs:
       - name: Check and collect firmware
         working-directory: openwrt
         run: |
-          bash "$GITHUB_WORKSPACE/scripts/collect-x86.sh" "$GITHUB_WORKSPACE/firmware"
+          bash "$GITHUB_WORKSPACE/scripts/collect-firmware.sh" "$GITHUB_WORKSPACE/firmware"
 
       - name: Upload firmware
         uses: actions/upload-artifact@v6
         with:
-          name: wyse-5070-immortalwrt-${{ env.IMMORTALWRT_TAG }}-${{ env.BUILD_PROFILE }}-${{ github.run_number }}
+          name: ${{ env.BUILD_DEVICE }}-immortalwrt-${{ env.IMMORTALWRT_TAG }}-${{ env.BUILD_PROFILE }}-${{ github.run_number }}
           path: firmware/
           if-no-files-found: error
           compression-level: 0
@@ -291,7 +309,7 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@v6
         with:
-          name: wyse-5070-build-logs-${{ github.run_number }}
+          name: ${{ env.BUILD_DEVICE }}-build-logs-${{ github.run_number }}
           path: |
             ${{ runner.temp }}/download.log
             ${{ runner.temp }}/toolchain.log
