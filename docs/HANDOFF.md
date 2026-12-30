@@ -1,6 +1,6 @@
 # 项目交接：Wyse 5070 固件
 
-更新于 2026-12-31。仓库是 [hengji233/openwrt-multi](https://github.com/hengji233/openwrt-multi)。**Wyse `full-docker` #11 存在启动故障，暂勿刷入内置盘。已在虚拟机复现并修正构建流程，[修复版重编任务 #14](https://github.com/hengji233/openwrt-multi/actions/runs/52829000848) 等待本地 Runner。**
+更新于 2026-12-31。仓库是 [hengji233/openwrt-multi](https://github.com/hengji233/openwrt-multi)。**Wyse `full-docker` #11 存在启动故障，暂勿刷入内置盘。已在虚拟机复现并修正构建流程；修复版正在 WSL 直接构建，完成后验证 UEFI 启动和 LuCI。**
 
 新会话先运行 `git status --short --branch`，然后读本页。Home Assistant 的代码和最新记录在 [`build/wyse-5070-homeassistant`](https://github.com/hengji233/openwrt-multi/tree/build/wyse-5070-homeassistant) 分支，尚未合入 `main`，从远端恢复时应使用该分支。
 
@@ -24,7 +24,7 @@ Wyse 5070 使用 ImmortalWrt `v25.12.2`、`x86/64` 的 `generic` 目标和 UEFI 
 - 实机在挂载日志后回车无响应；QEMU 以 UEFI 从虚拟 U 盘启动原版 #11，同样能挂载 4 GiB ext4 根分区，但停在 `procd: - ubus -`，本地控制台和 LuCI 都没起来。镜像只有启动分区、根分区和一个很小的 GPT 第 128 项（GRUB 保留区），没有 `/opt` 或第 3 分区。仅停用自动挂载脚本不会解除卡顿。
 - 本地 Runner 服务设有 `UMask=0077`。原工作流在拉取源码和 feeds、解包工具链时继承了它，之后 `make` 前设置的 `umask 022` 不会修正已生成文件的权限。#11 工具链归档里的 `libc.so` 与 `libgcc_s.so.1` 分别是 `0755` 和 `0644`，解包到镜像后却变成了 `0700` 和 `0600`，非 root 的 `ubusd` 无法读取所需库。LuCI 入口在 Git 里为 `0755`，拉取后也成了 `0700`。保持分区不变，在临时镜像副本中修正系统库、相关目录和 LuCI 入口权限后，回车能进入控制台，LuCI 返回登录页。
 - 工作流在拉取源码和 feeds 前设置 `umask 022`，本地工具链恢复保留归档权限，并更换缓存键以重新生成工具链归档。已有源码下载目录和本地 ccache 可继续复用。收集镜像前会检查系统库、目录和 LuCI 入口的访问权限。树莓派 4B 测试分支也沿用了旧流程，需要单独同步并复验。
-- 修复版的 [首次调度 #13](https://github.com/hengji233/openwrt-multi/actions/runs/52807716269) 排队约两小时，Runner 在线但未接到任务，已重启空闲 Runner 并取消该次调度；#14 使用相同的构建修复重新调度。
+- [首次调度 #13](https://github.com/hengji233/openwrt-multi/actions/runs/52807716269) 排队约两小时；重启空闲 Runner 后，[#14](https://github.com/hengji233/openwrt-multi/actions/runs/52829000848) 仍未分配，两次均取消。已绕过队列，用 `00f9b57` 的同一套工作流步骤直接构建，使用原 Runner 用户、本地缓存和相同的 Windows 盘隔离。工作目录为 `/var/lib/wyse-github-runner/manual-wyse-00f9b57.3j18ry/`，服务名 `wyse-manual-build-00f9b57.service`，构建日志 `/tmp/opencode/wyse-direct-build.cwHGyG/build.log`。
 
 ## 启动、升级和组网待办
 
