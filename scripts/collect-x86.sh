@@ -29,6 +29,22 @@ for package in "${required_packages[@]}"; do
   fi
 done
 
+# These paths must be usable by unprivileged services in the packaged root.
+roots=(build_dir/target-*/root-x86)
+if (( ${#roots[@]} != 1 )); then
+  echo "Expected one x86 root filesystem staging directory" >&2
+  exit 1
+fi
+for entry in lib/libc.so:5 lib/libgcc_s.so.1:4 usr/lib:1 www/cgi-bin/luci:5; do
+  path="${roots[0]}/${entry%:*}"
+  mode=$(stat -Lc '%a' "$path")
+  required=${entry##*:}
+  if (( (8#$mode & required) != required )); then
+    echo "Missing required access for other users: $path (mode $mode)" >&2
+    exit 1
+  fi
+done
+
 gzip -t "${images[0]}"
 image_name=${images[0]##*/}
 (

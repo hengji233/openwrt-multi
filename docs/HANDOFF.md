@@ -1,6 +1,6 @@
 # 项目交接：Wyse 5070 固件
 
-更新于 2026-12-29。仓库是 [hengji233/openwrt-multi](https://github.com/hengji233/openwrt-multi)。**当前进度：4 GiB 的 `full-docker` #11 已编译、下载并校验，尚未做虚拟机或实机启动验证。**
+更新于 2026-12-31。仓库是 [hengji233/openwrt-multi](https://github.com/hengji233/openwrt-multi)。**Wyse `full-docker` #11 存在启动故障，暂勿刷入内置盘。已在虚拟机复现并修正构建流程，待验证新构建。**
 
 新会话先运行 `git status --short --branch`，然后读本页。Home Assistant 的代码和最新记录在 [`build/wyse-5070-homeassistant`](https://github.com/hengji233/openwrt-multi/tree/build/wyse-5070-homeassistant) 分支，尚未合入 `main`，从远端恢复时应使用该分支。
 
@@ -13,15 +13,21 @@ Wyse 5070 使用 ImmortalWrt `v25.12.2`、`x86/64` 的 `generic` 目标和 UEFI 
 | 基础版 `base` | [#3](https://github.com/hengji233/openwrt-multi/actions/runs/52070063267) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52070063267/artifacts/17963056545) | 约 19 MiB；含 LuCI、`uhttpd` 和常见板载网卡驱动 `kmod-r8168`。 |
 | 主路由完整版 `full` | [#4](https://github.com/hengji233/openwrt-multi/actions/runs/52097348008) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52097348008/artifacts/17976230532) | 约 42 MiB；增加 PassWall2 `26.12.1`、XTLS 官方 x86_64 Xray `26.12.22`、SmartDNS `48.4` 及 LuCI 页面、`tcpdump`。不含独立 `smartdns-ui`。 |
 | 主路由完整版 `full`（本地 Runner） | [#5](https://github.com/hengji233/openwrt-multi/actions/runs/52120430462) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52120430462/artifacts/17982354979)；[#6](https://github.com/hengji233/openwrt-multi/actions/runs/52128186242) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52128186242/artifacts/17985235653) | 两轮均约 42 MiB，软件包清单一致。 |
-| 主路由加 Docker 和 Home Assistant 管理页 `full-docker` | [#11](https://github.com/hengji233/openwrt-multi/actions/runs/52346025491) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52346025491/artifacts/18074941214) | 测试分支，压缩镜像约 134 MiB；包含 `luci-app-homeassistant`、Dockerman、Docker 和 Compose。EFI 32 MiB，根分区 4 GiB。 |
+| 主路由加 Docker 和 Home Assistant 管理页 `full-docker` | [#11](https://github.com/hengji233/openwrt-multi/actions/runs/52346025491)（启动失败，留档复现） | 测试分支，压缩镜像约 134 MiB；包含 `luci-app-homeassistant`、Dockerman、Docker 和 Compose。EFI 32 MiB，根分区 4 GiB。 |
 
 表中的镜像都已下载并通过 SHA-256 和压缩完整性检查，软件包已核对 manifest，**尚未在实机启动验证**。镜像 `.img.gz` 文件同名，下载时按 Artifact 名称区分。Actions Artifacts 有保留期限；要长期留存，把镜像与 `sha256sums` 一并下载备份。
 
-#11 的镜像、`sha256sums`、软件包清单和构建信息已另存到这台 WSL 的 `~/.local/share/wyse-5070/firmware/full-docker-4g-11/`，从该目录复验了校验和及 gzip 完整性。此目录在 Git 工作区外；若换电脑，请从上表的 Artifact 下载或复制这个目录。
+#11 的镜像、`sha256sums`、软件包清单和构建信息已另存到这台 WSL 的 `~/.local/share/wyse-5070/firmware/full-docker-4g-11/`，从该目录复验了校验和及 gzip 完整性。此目录在 Git 工作区外，远端留档见 [#11 Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52346025491/artifacts/18074941214)。
+
+## #11 启动故障
+
+- 实机在挂载日志后回车无响应；QEMU 以 UEFI 从虚拟 U 盘启动原版 #11，同样能挂载 4 GiB ext4 根分区，但停在 `procd: - ubus -`，本地控制台和 LuCI 都没起来。镜像只有启动分区、根分区和一个很小的 GPT 第 128 项（GRUB 保留区），没有 `/opt` 或第 3 分区。仅停用自动挂载脚本不会解除卡顿。
+- 本地 Runner 服务设有 `UMask=0077`。原工作流在拉取源码和 feeds、解包工具链时继承了它，之后 `make` 前设置的 `umask 022` 不会修正已生成文件的权限。#11 工具链归档里的 `libc.so` 与 `libgcc_s.so.1` 分别是 `0755` 和 `0644`，解包到镜像后却变成了 `0700` 和 `0600`，非 root 的 `ubusd` 无法读取所需库。LuCI 入口在 Git 里为 `0755`，拉取后也成了 `0700`。保持分区不变，在临时镜像副本中修正系统库、相关目录和 LuCI 入口权限后，回车能进入控制台，LuCI 返回登录页。
+- 工作流在拉取源码和 feeds 前设置 `umask 022`，本地工具链恢复保留归档权限，并更换缓存键以重新生成工具链归档。已有源码下载目录和本地 ccache 可继续复用。收集镜像前会检查系统库、目录和 LuCI 入口的访问权限。树莓派 4B 测试分支也沿用了旧流程，需要单独同步并复验。
 
 ## 启动、升级和组网待办
 
-1. 先在虚拟机测 #11：用 UEFI（关闭 Secure Boot）把镜像当启动盘，选 Intel E1000 网卡和隔离的 LAN。验证 LuCI 和 **服务 → Home Assistant** 页面、Docker 能启动，以及 `/opt` 单独挂载后能部署容器。演练同为 4 GiB 布局的升级，确认配置和数据分区可读。
+1. 用 QEMU UEFI 从虚拟 U 盘启动修复后的构建，检查回车能进入控制台及 LuCI 登录页。继续验证 **服务 → Home Assistant** 页面、Docker 启动和单独挂载 `/opt`，再演练同为 4 GiB 布局的升级，确认配置和数据分区可读。
 2. 再从 U 盘启动：解压 `.img.gz`，将 `.img` 写入 U 盘，5070 开机按 **F12** 选 UEFI USB。验证板载网口、LuCI、内置盘识别和断电后的自动启动。内置盘是否有 eMMC 尚未确认，可在 BIOS 或从 U 盘启动后用 `cat /proc/partitions` 查看是否有 `mmcblk*`。
 3. 5070 接管主路由，旧设备转纯 AP。规划由 5070 提供 VLAN 网关、DHCP/DNS 和防火墙，AP 负责 SSID 到 VLAN 的桥接，并通过独立管理 VLAN 管理。尚未确定实际 VLAN ID、网口映射和 WAN 是否与 LAN 复用；配置前留一条可直连的管理路径。
 4. 后续机型已确认有 ImmortalWrt 25.12.2 上游支持：[树莓派 4B](https://downloads.immortalwrt.org/releases/25.12.2/targets/bcm27xx/bcm2711/profiles.json) 用 `bcm27xx/bcm2711`、`rpi-4`；[小米 CR6608](https://downloads.immortalwrt.org/releases/25.12.2/targets/ramips/mt7621/profiles.json) 用 `ramips/mt7621`、`xiaomi_mi-router-cr6608`。两者尚未加入本仓库的 Actions。

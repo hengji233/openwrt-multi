@@ -88,6 +88,8 @@ jobs:
 
       - name: Fetch pinned source and feeds
         run: |
+          # Git checkouts provide files that packages copy into the image with their modes.
+          umask 022
           git clone --single-branch --branch "$IMMORTALWRT_TAG" --depth 1 \
             https://github.com/immortalwrt/immortalwrt.git openwrt
           cd openwrt
@@ -169,7 +171,7 @@ jobs:
           # Installed host binaries must match the runner, workspace and build configuration.
           host=$( { uname -m; pwd; gcc -dumpfullversion; getconf GNU_LIBC_VERSION; } | sha256sum | cut -c1-16 )
           config=$(sha256sum .config | cut -c1-16)
-          family="v1-${ImageOS}-${RUNNER_ARCH}-x86-64-${host}-${IMMORTALWRT_COMMIT}"
+          family="v2-${ImageOS}-${RUNNER_ARCH}-x86-64-${host}-${IMMORTALWRT_COMMIT}"
           scope="${family}-${config}"
           {
             echo "toolchain=toolchain-${scope}"
@@ -208,7 +210,8 @@ jobs:
         run: |
           archive="$WYSE_CACHE_ROOT/toolchain/$TOOLCHAIN_KEY.tar"
           if [[ -f "$archive" ]]; then
-            tar -xf "$archive"
+            # The local runner has UMask=0077; cached libraries need their archived modes.
+            tar --extract --same-permissions --file "$archive"
             echo "cache-hit=true" >> "$GITHUB_OUTPUT"
           fi
 
