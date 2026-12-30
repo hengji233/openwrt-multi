@@ -1,6 +1,6 @@
 # 项目交接：Wyse 5070 固件
 
-更新于 2026-12-31。仓库是 [hengji233/openwrt-multi](https://github.com/hengji233/openwrt-multi)。**Wyse `full-docker` #11 存在启动故障，暂勿刷入内置盘。已在虚拟机复现并修正构建流程，待验证新构建。**
+更新于 2026-12-31。仓库是 [hengji233/openwrt-multi](https://github.com/hengji233/openwrt-multi)。**Wyse `full-docker` #11 存在启动故障，暂勿刷入内置盘。已在虚拟机复现并修正构建流程，[修复版正在本地 Runner 重编](https://github.com/hengji233/openwrt-multi/actions/runs/52807716269)。**
 
 新会话先运行 `git status --short --branch`，然后读本页。Home Assistant 的代码和最新记录在 [`build/wyse-5070-homeassistant`](https://github.com/hengji233/openwrt-multi/tree/build/wyse-5070-homeassistant) 分支，尚未合入 `main`，从远端恢复时应使用该分支。
 
