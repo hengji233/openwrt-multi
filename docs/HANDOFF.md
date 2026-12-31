@@ -1,6 +1,6 @@
 # 项目交接：Wyse 5070 固件
 
-更新于 2026-12-29。仓库是 [hengji233/openwrt-multi](https://github.com/hengji233/openwrt-multi)。**当前进度：Wyse 5070 #11 和树莓派 4B #12 的 4 GiB `full-docker` 都已编译、下载并校验，尚未启动验证。**
+更新于 2026-12-31。仓库是 [hengji233/openwrt-multi](https://github.com/hengji233/openwrt-multi)。**树莓派 4B `full-docker` #12 的文件权限有问题，暂勿刷写。已同步 Wyse 验证过的构建修复，待校验新镜像。**
 
 新会话先运行 `git status --short --branch`，然后读本页。Wyse 的测试分支是 [`build/wyse-5070-homeassistant`](https://github.com/hengji233/openwrt-multi/tree/build/wyse-5070-homeassistant)，树莓派 4B 的测试分支是 [`build/rpi4b-homeassistant`](https://github.com/hengji233/openwrt-multi/tree/build/rpi4b-homeassistant)。两个测试分支均未合入 `main`。
 
@@ -13,7 +13,7 @@ Wyse 5070 使用 ImmortalWrt `v25.12.2`、`x86/64` 的 `generic` 目标和 UEFI 
 | 基础版 `base` | [#3](https://github.com/hengji233/openwrt-multi/actions/runs/52070063267) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52070063267/artifacts/17963056545) | 约 19 MiB；含 LuCI、`uhttpd` 和常见板载网卡驱动 `kmod-r8168`。 |
 | 主路由完整版 `full` | [#4](https://github.com/hengji233/openwrt-multi/actions/runs/52097348008) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52097348008/artifacts/17976230532) | 约 42 MiB；增加 PassWall2 `26.12.1`、XTLS 官方 x86_64 Xray `26.12.22`、SmartDNS `48.4` 及 LuCI 页面、`tcpdump`。不含独立 `smartdns-ui`。 |
 | 主路由完整版 `full`（本地 Runner） | [#5](https://github.com/hengji233/openwrt-multi/actions/runs/52120430462) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52120430462/artifacts/17982354979)；[#6](https://github.com/hengji233/openwrt-multi/actions/runs/52128186242) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52128186242/artifacts/17985235653) | 两轮均约 42 MiB，软件包清单一致。 |
-| 主路由加 Docker 和 Home Assistant 管理页 `full-docker` | [#11](https://github.com/hengji233/openwrt-multi/actions/runs/52346025491) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52346025491/artifacts/18074941214) | 测试分支，压缩镜像约 134 MiB；包含 `luci-app-homeassistant`、Dockerman、Docker 和 Compose。EFI 32 MiB，根分区 4 GiB。 |
+| Wyse 主路由加 Docker 和 Home Assistant 管理页 `full-docker` | [权限修复预发行版](https://github.com/hengji233/openwrt-multi/releases/tag/wyse-5070-v25.12.2-full-docker-4g-fix1) | 约 134 MiB，EFI 32 MiB、根分区 4 GiB。已通过虚拟机启动和 LuCI 登录页验证；替代启动有问题的 #11。 |
 
 表中的镜像都已下载并通过 SHA-256 和压缩完整性检查，软件包已核对 manifest，**尚未在实机启动验证**。镜像 `.img.gz` 文件同名，下载时按 Artifact 名称区分。Actions Artifacts 有保留期限；要长期留存，把镜像与 `sha256sums` 一并下载备份。
 
@@ -23,11 +23,12 @@ Wyse 5070 使用 ImmortalWrt `v25.12.2`、`x86/64` 的 `generic` 目标和 UEFI 
 
 - [`full-docker` #12](https://github.com/hengji233/openwrt-multi/actions/runs/52385987587) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52385987587/artifacts/18091237136)。使用构建配置提交 `3e3190c`，本地 x64 Runner 首次交叉编译，ARM64 工具链未命中缓存，耗时 56 分 17 秒。期间只保留 Hyper-V 同步，WSL 日志未记录跳变，结束后已恢复 `systemd-timesyncd`。
 - `factory.img.gz` 和 `sysupgrade.img.gz` 各约 126 MiB，已验证 SHA-256、gzip、升级元数据和相同的 MBR 布局：64 MiB FAT 启动分区和 4 GiB ext4 根分区。软件包清单确认包含 ARM64 目标的 Xray、PassWall2、SmartDNS、Docker、Compose、Dockerman 和专用 Home Assistant 页面。
-- 两份镜像和构建信息已保存至 `~/.local/share/wyse-5070/firmware/rpi4b-full-docker-4g-12/`，本地副本已复验 SHA-256。下一步用测试盘刷入 `factory`，单独挂载 `/opt`，验证 LuCI 和 HA 容器，再演练同布局升级和数据保留。刷写说明见 [README](../README.md#树莓派-4b-测试版)。
+- 两份旧镜像仅留档于 `~/.local/share/wyse-5070/firmware/rpi4b-full-docker-4g-12/`。实际检查确认两份镜像的根分区内容一致，其中 `/usr/lib` 和 `/www/cgi-bin/luci` 均为 `0700`。ARM64 首编没有解包缓存引起的系统库权限错误，但源码拉取继承了 Runner 的 `UMask=0077`。
+- 修复在拉取源码和 feeds 前设置 `umask 022`，解包本地归档时保留原权限，更新工具链缓存键并加入权限检查。新镜像通过校验后，用测试盘刷入 `factory` 验证 LuCI，单独挂载 `/opt` 后再测 HA 容器及同布局升级。刷写说明见 [README](../README.md#树莓派-4b-测试版)。
 
 ## 启动、升级和组网待办
 
-1. 先在虚拟机测 #11：用 UEFI（关闭 Secure Boot）把镜像当启动盘，选 Intel E1000 网卡和隔离的 LAN。验证 LuCI 和 **服务 → Home Assistant** 页面、Docker 能启动，以及 `/opt` 单独挂载后能部署容器。演练同为 4 GiB 布局的升级，确认配置和数据分区可读。
+1. 在已通过虚拟机启动的 Wyse 权限修复版上，验证 **服务 → Home Assistant** 页面、Docker 启动和单独挂载 `/opt`，再演练同布局升级和数据保留。
 2. 再从 U 盘启动：解压 `.img.gz`，将 `.img` 写入 U 盘，5070 开机按 **F12** 选 UEFI USB。验证板载网口、LuCI、内置盘识别和断电后的自动启动。内置盘是否有 eMMC 尚未确认，可在 BIOS 或从 U 盘启动后用 `cat /proc/partitions` 查看是否有 `mmcblk*`。
 3. 5070 接管主路由，旧设备转纯 AP。规划由 5070 提供 VLAN 网关、DHCP/DNS 和防火墙，AP 负责 SSID 到 VLAN 的桥接，并通过独立管理 VLAN 管理。尚未确定实际 VLAN ID、网口映射和 WAN 是否与 LAN 复用；配置前留一条可直连的管理路径。
 4. [树莓派 4B](https://downloads.immortalwrt.org/releases/25.12.2/targets/bcm27xx/bcm2711/profiles.json) 首版在 `build/rpi4b-homeassistant` 分支测试，配置与刷写说明见 [README](../README.md#树莓派-4b-测试版)。[小米 CR6608](https://downloads.immortalwrt.org/releases/25.12.2/targets/ramips/mt7621/profiles.json) 用 `ramips/mt7621`、`xiaomi_mi-router-cr6608`，尚未加入本仓库的 Actions。

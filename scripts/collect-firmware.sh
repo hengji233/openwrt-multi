@@ -7,6 +7,7 @@ shopt -s nullglob
 required_packages=(apk-openssl luci-base luci-mod-admin-full uhttpd uhttpd-mod-ubus)
 if [[ "$BUILD_DEVICE" == rpi4b ]]; then
   target=bin/targets/bcm27xx/bcm2711
+  root_name=root-bcm27xx
   factory=("$target"/*-rpi-4-ext4-factory.img.gz)
   sysupgrade=("$target"/*-rpi-4-ext4-sysupgrade.img.gz)
   if (( ${#factory[@]} != 1 || ${#sysupgrade[@]} != 1 )); then
@@ -17,6 +18,7 @@ if [[ "$BUILD_DEVICE" == rpi4b ]]; then
   manifests=("$target"/*-bcm27xx-bcm2711.manifest "$target"/*-bcm27xx-bcm2711-rpi-4.manifest)
 else
   target=bin/targets/x86/64
+  root_name=root-x86
   images=("$target"/*-x86-64-generic-ext4-combined-efi.img.gz)
   manifests=("$target"/*-x86-64.manifest "$target"/*-x86-64-generic.manifest)
   required_packages+=(kmod-r8168)
@@ -39,6 +41,22 @@ fi
 for package in "${required_packages[@]}"; do
   if ! grep -q "^${package} - " "${manifests[0]}"; then
     echo "Missing required package in the image: ${package}" >&2
+    exit 1
+  fi
+done
+
+# These paths must be usable by unprivileged services in the packaged root.
+roots=(build_dir/target-*/"$root_name")
+if (( ${#roots[@]} != 1 )); then
+  echo "Expected one $root_name filesystem staging directory" >&2
+  exit 1
+fi
+for entry in lib/libc.so:5 lib/libgcc_s.so.1:4 usr/lib:1 www/cgi-bin/luci:5; do
+  path="${roots[0]}/${entry%:*}"
+  mode=$(stat -Lc '%a' "$path")
+  required=${entry##*:}
+  if (( (8#$mode & required) != required )); then
+    echo "Missing required access for other users: $path (mode $mode)" >&2
     exit 1
   fi
 done
