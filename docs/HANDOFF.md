@@ -1,6 +1,6 @@
 # 项目交接：Wyse 5070 固件
 
-更新于 2026-12-31。仓库是 [hengji233/openwrt-multi](https://github.com/hengji233/openwrt-multi)。**树莓派 4B `full-docker` #12 的文件权限有问题，暂勿刷写。已同步 Wyse 验证过的构建修复，待校验新镜像。**
+更新于 2026-12-31。仓库是 [hengji233/openwrt-multi](https://github.com/hengji233/openwrt-multi)。**树莓派 4B `full-docker` 权限修复版已构建并通过镜像校验，取代旧版 #12；尚未在树莓派实机启动验证。**
 
 新会话先运行 `git status --short --branch`，然后读本页。Wyse 的测试分支是 [`build/wyse-5070-homeassistant`](https://github.com/hengji233/openwrt-multi/tree/build/wyse-5070-homeassistant)，树莓派 4B 的测试分支是 [`build/rpi4b-homeassistant`](https://github.com/hengji233/openwrt-multi/tree/build/rpi4b-homeassistant)。两个测试分支均未合入 `main`。
 
@@ -25,6 +25,7 @@ Wyse 5070 使用 ImmortalWrt `v25.12.2`、`x86/64` 的 `generic` 目标和 UEFI 
 - `factory.img.gz` 和 `sysupgrade.img.gz` 各约 126 MiB，已验证 SHA-256、gzip、升级元数据和相同的 MBR 布局：64 MiB FAT 启动分区和 4 GiB ext4 根分区。软件包清单确认包含 ARM64 目标的 Xray、PassWall2、SmartDNS、Docker、Compose、Dockerman 和专用 Home Assistant 页面。
 - 两份旧镜像仅留档于 `~/.local/share/wyse-5070/firmware/rpi4b-full-docker-4g-12/`。实际检查确认两份镜像的根分区内容一致，其中 `/usr/lib` 和 `/www/cgi-bin/luci` 均为 `0700`。ARM64 首编没有解包缓存引起的系统库权限错误，但源码拉取继承了 Runner 的 `UMask=0077`。
 - 修复在拉取源码和 feeds 前设置 `umask 022`，解包本地归档时保留原权限，更新工具链缓存键并加入权限检查。新镜像通过校验后，用测试盘刷入 `factory` 验证 LuCI，单独挂载 `/opt` 后再测 HA 容器及同布局升级。刷写说明见 [README](../README.md#树莓派-4b-测试版)。
+- 权限修复版使用构建配置提交 `f5f7c53`，WSL 直接构建耗时 **54 分 39 秒**，结束后 Ubuntu NTP 已恢复。两份新镜像各约 126 MiB，已验证 SHA-256、gzip、升级元数据和相同的 MBR 布局。已直接检查镜像中的根分区：两份根分区内容相同，`libc.so` 为 `0755`、`libgcc_s.so.1` 为 `0644`、`/usr/lib` 和 `/www/cgi-bin/luci` 均为 `0755`。镜像、校验和、构建信息及权限检查结果保存在 `~/.local/share/wyse-5070/firmware/rpi4b-full-docker-4g-fixed-f5f7c53/`。
 
 ## 启动、升级和组网待办
 
