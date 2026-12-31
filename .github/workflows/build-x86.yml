@@ -16,7 +16,7 @@ on:
         type: choice
         options:
           - '4'
-          - '16'
+          - '12'
         default: '4'
       runner:
         description: Build on GitHub or on the Wyse project's local runner
@@ -151,7 +151,7 @@ jobs:
           if [[ "$BUILD_PROFILE" == full-docker ]]; then
             docker_root_gib=${BUILD_DOCKER_ROOT_GIB:-4}
             case "$docker_root_gib" in
-              4|16) docker_root_mib=$((docker_root_gib * 1024)) ;;
+              4|12) docker_root_mib=$((docker_root_gib * 1024)) ;;
               *) echo "Unsupported full-docker root size: $docker_root_gib" >&2; exit 1 ;;
             esac
             sed -i '/^CONFIG_TARGET_ROOTFS_PARTSIZE=/d' .config
