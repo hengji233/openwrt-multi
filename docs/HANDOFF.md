@@ -14,7 +14,7 @@ Wyse 5070 使用 ImmortalWrt `v25.12.2`、`x86/64` 的 `generic` 目标和 UEFI 
 | 主路由完整版 `full` | [#4](https://github.com/hengji233/openwrt-multi/actions/runs/52097348008) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52097348008/artifacts/17976230532) | 约 42 MiB；增加 PassWall2 `26.12.1`、XTLS 官方 x86_64 Xray `26.12.22`、SmartDNS `48.4` 及 LuCI 页面、`tcpdump`。不含独立 `smartdns-ui`。 |
 | 主路由完整版 `full`（本地 Runner） | [#5](https://github.com/hengji233/openwrt-multi/actions/runs/52120430462) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52120430462/artifacts/17982354979)；[#6](https://github.com/hengji233/openwrt-multi/actions/runs/52128186242) · [Artifact](https://github.com/hengji233/openwrt-multi/actions/runs/52128186242/artifacts/17985235653) | 两轮均约 42 MiB，软件包清单一致。 |
 | 主路由加 Docker 和 Home Assistant 管理页 `full-docker` | [#11](https://github.com/hengji233/openwrt-multi/actions/runs/52346025491)（启动失败，留档复现） | 测试分支，压缩镜像约 134 MiB；包含 `luci-app-homeassistant`、Dockerman、Docker 和 Compose。EFI 32 MiB，根分区 4 GiB。 |
-| 权限修复版 `full-docker` | WSL 直接构建，配置提交 `00f9b57` | 约 134 MiB，EFI 32 MiB、ext4 根分区 4 GiB。通过文件权限检查、SHA-256、gzip 和 QEMU UEFI 启动检查。 |
+| 权限修复版 `full-docker` | [GitHub 预发行版](https://github.com/hengji233/openwrt-multi/releases/tag/wyse-5070-v25.12.2-full-docker-4g-fix1)，配置提交 `00f9b57` | 约 134 MiB，EFI 32 MiB、ext4 根分区 4 GiB。通过文件权限检查、SHA-256、gzip 和 QEMU UEFI 启动检查。 |
 
 表中的镜像都已下载并通过 SHA-256 和压缩完整性检查，软件包已核对 manifest，**尚未在实机启动验证**。镜像 `.img.gz` 文件同名，下载时按 Artifact 名称区分。Actions Artifacts 有保留期限；要长期留存，把镜像与 `sha256sums` 一并下载备份。
 
@@ -26,7 +26,7 @@ Wyse 5070 使用 ImmortalWrt `v25.12.2`、`x86/64` 的 `generic` 目标和 UEFI 
 - 本地 Runner 服务设有 `UMask=0077`。原工作流在拉取源码和 feeds、解包工具链时继承了它，之后 `make` 前设置的 `umask 022` 不会修正已生成文件的权限。#11 工具链归档里的 `libc.so` 与 `libgcc_s.so.1` 分别是 `0755` 和 `0644`，解包到镜像后却变成了 `0700` 和 `0600`，非 root 的 `ubusd` 无法读取所需库。LuCI 入口在 Git 里为 `0755`，拉取后也成了 `0700`。保持分区不变，在临时镜像副本中修正系统库、相关目录和 LuCI 入口权限后，回车能进入控制台，LuCI 返回登录页。
 - 工作流在拉取源码和 feeds 前设置 `umask 022`，本地工具链恢复保留归档权限，并更换缓存键以重新生成工具链归档。已有源码下载目录和本地 ccache 可继续复用。收集镜像前会检查系统库、目录和 LuCI 入口的访问权限。树莓派 4B 测试分支也沿用了旧流程，需要单独同步并复验。
 - [首次调度 #13](https://github.com/hengji233/openwrt-multi/actions/runs/52807716269) 排队约两小时；重启空闲 Runner 后，[#14](https://github.com/hengji233/openwrt-multi/actions/runs/52829000848) 仍未分配，两次均取消。已绕过队列，用 `00f9b57` 的同一套工作流步骤直接构建，使用原 Runner 用户、本地缓存和相同的 Windows 盘隔离。工作目录为 `/var/lib/wyse-github-runner/manual-wyse-00f9b57.3j18ry/`，服务名 `wyse-manual-build-00f9b57.service`，构建日志 `/tmp/opencode/wyse-direct-build.cwHGyG/build.log`。
-- 直接构建耗时 **1 小时 1 分 39 秒**，结束后 Ubuntu NTP 已恢复。修复镜像 `immortalwrt-x86-64-generic-ext4-combined-efi.img.gz`、校验和和构建信息已保存至 `~/.local/share/wyse-5070/firmware/full-docker-4g-fixed-00f9b57/`，尚无 GitHub Artifact。该原始镜像在 QEMU 从虚拟 U 盘正常启动，本地回车进入 shell，`192.168.1.1` 返回 LuCI 登录页。虚拟机后续能看到两个 `eth`，但首次配置没有生成 `wan`，实机仍需核对。Home Assistant 部署和升级保留 `/opt` 尚未验证。
+- 直接构建耗时 **1 小时 1 分 39 秒**，结束后 Ubuntu NTP 已恢复。修复镜像 `immortalwrt-x86-64-generic-ext4-combined-efi.img.gz`、校验和和构建信息已保存至 `~/.local/share/wyse-5070/firmware/full-docker-4g-fixed-00f9b57/`，并上传至上表的 GitHub 预发行版，远端 SHA-256 与本地一致。该原始镜像在 QEMU 从虚拟 U 盘正常启动，本地回车进入 shell，`192.168.1.1` 返回 LuCI 登录页。虚拟机后续能看到两个 `eth`，但首次配置没有生成 `wan`，实机仍需核对。Home Assistant 部署和升级保留 `/opt` 尚未验证。
 
 ## 启动、升级和组网待办
 
