@@ -18,8 +18,11 @@ if [[ "$BUILD_PROFILE" == full || "$BUILD_PROFILE" == full-docker ]]; then
     kmod-nft-tproxy luci-app-smartdns smartdns tcpdump)
 fi
 if [[ "$BUILD_PROFILE" == full-docker ]]; then
+  theme_packages=(luci-theme-argon luci-theme-material luci-theme-vantage
+    luci-app-vantage luci-app-vantage-traffic)
   required_packages+=(block-mount dockerd docker docker-compose luci-app-dockerman
-    luci-app-homeassistant luci-compat luci-lib-taskd luci-lib-xterm taskd)
+    luci-app-homeassistant luci-compat luci-lib-taskd luci-lib-xterm taskd
+    luci-theme-bootstrap "${theme_packages[@]}")
 fi
 
 for package in "${required_packages[@]}"; do
@@ -64,6 +67,19 @@ cp .config "$output/build.config"
   printf 'Source commit: %s\n' "$(git rev-parse HEAD)"
   printf 'Build configuration commit: %s\n' "$GITHUB_SHA"
 } > "$output/build-source.txt"
+
+if [[ "$BUILD_PROFILE" == full-docker ]]; then
+  mkdir -p "$output/theme-packages"
+  for package in "${theme_packages[@]}"; do
+    apks=(bin/packages/*/*/"$package"-[0-9]*.apk)
+    if (( ${#apks[@]} != 1 )); then
+      echo "Expected one APK for $package" >&2
+      exit 1
+    fi
+    cp "${apks[0]}" "$output/theme-packages/"
+  done
+  (cd "$output/theme-packages" && sha256sum -- *.apk > sha256sums)
+fi
 
 (
   cd "$output"

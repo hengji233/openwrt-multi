@@ -36,6 +36,7 @@ env:
   PASSWALL2_COMMIT: 73964c0cc6e7adddfa96a728515c5a7eb936dd0c
   HOMEASSISTANT_LUCI_COMMIT: a9e85b35cb33ab3cc18039e6f648f1b2c0ae00d6
   ISTORE_TASKS_COMMIT: 326d21c5a9246f7828db4314349fb2483faf10b0
+  VANTAGE_COMMIT: a57525fe9173e34999e7c04005c45a30f5198092 # v1.5.2
   CCACHE_DIR: ${{ github.workspace }}/openwrt/.ccache
   CCACHE_MAXSIZE: ${{ inputs.runner == 'local' && (vars.WYSE_CCACHE_MAXSIZE || '16GiB') || '768MiB' }}
   BUILD_PROFILE: ${{ inputs.profile }}
@@ -117,6 +118,17 @@ jobs:
                 "$istore_prefix/luci-lib-taskd" "$istore_prefix/luci-lib-xterm" "$istore_prefix/taskd"
             patch -d package/luci-app-homeassistant -p1 \
               < "$GITHUB_WORKSPACE/patches/luci-app-homeassistant-defaults.patch"
+            vantage_prefix="luci-theme-vantage-$VANTAGE_COMMIT"
+            curl -fsSL "https://codeload.github.com/anothaDev/luci-theme-vantage/tar.gz/$VANTAGE_COMMIT" |
+              tar -xz -C package --strip-components=1 \
+                "$vantage_prefix/luci-theme-vantage" "$vantage_prefix/luci-app-vantage" \
+                "$vantage_prefix/luci-app-vantage-traffic"
+            # Register the extra themes without overriding the saved LuCI selection.
+            for theme in argon material; do
+              sed -i '/^[[:space:]]*set luci\.main\.mediaurlbase=/d' \
+                "feeds/luci/themes/luci-theme-$theme/root/etc/uci-defaults/30_luci-theme-$theme"
+            done
+            git apply "$GITHUB_WORKSPACE/patches/luci-theme-selection.patch"
           fi
 
       - name: Configure Wyse 5070 image
@@ -158,7 +170,9 @@ jobs:
           if [[ "$BUILD_PROFILE" == full-docker ]]; then
             grep -Fx 'CONFIG_TARGET_ROOTFS_PARTSIZE=4096' .config
             for package in block-mount dockerd docker docker-compose luci-app-dockerman \
-              luci-app-homeassistant luci-compat luci-lib-taskd luci-lib-xterm taskd; do
+              luci-app-homeassistant luci-compat luci-lib-taskd luci-lib-xterm taskd \
+              luci-theme-bootstrap luci-theme-argon luci-theme-material luci-theme-vantage \
+              luci-app-vantage luci-app-vantage-traffic; do
               grep -Fx "CONFIG_PACKAGE_${package}=y" .config
             done
           fi

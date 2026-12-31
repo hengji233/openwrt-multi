@@ -10,6 +10,8 @@
 
 `full-docker` 使用 4 GiB 根分区和 32 MiB EFI 启动分区，`base`、`full` 的根分区仍为 300 MiB。镜像不会自动创建 `/opt` 数据分区。从旧布局（包括 2 GiB 测试版）切换之前请备份配置和磁盘数据；分区大小不匹配时，x86 的 `sysupgrade` 可能改为整盘写入。
 
+Wyse `full-docker` 内置 Bootstrap、Argon、Material 和 Vantage，并附 Vantage 仪表盘及可选的单设备流量统计。升级保留原主题；在 LuCI 的 **系统 → 系统 → 语言和界面 → 主题** 中切换。构建产物中的 `theme-packages/` 另含这五个新增软件包及 SHA-256 校验文件。
+
 每次构建先校验上游源码提交，使用该版本固定的 feeds。工具链缓存按环境、上游提交和最终配置隔离。选择默认的 `runner=github-hosted` 时，使用 GitHub Actions 缓存，ccache 上限为 768 MiB，缓存键按周刷新。构建日志在失败运行的 Artifacts 中提供。
 
 ### 本地 Runner 和缓存
