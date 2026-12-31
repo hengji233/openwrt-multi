@@ -103,6 +103,7 @@ jobs:
             https://github.com/immortalwrt/immortalwrt.git openwrt
           cd openwrt
           test "$(git rev-parse HEAD)" = "$IMMORTALWRT_COMMIT"
+          git apply "$GITHUB_WORKSPACE/patches/x86-pad-rootfs-without-large-buffer.patch"
           if [[ "$BUILD_FULL" == true ]]; then
             cp feeds.conf.default feeds.conf
             printf '\nsrc-git passwall2 https://github.com/Openwrt-Passwall/openwrt-passwall2.git^%s\n' \

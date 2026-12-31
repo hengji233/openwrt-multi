@@ -1,0 +1,25 @@
+--- a/target/linux/x86/image/Makefile
++++ b/target/linux/x86/image/Makefile
+@@ -99,14 +99,19 @@
+ endef
+-
++
++# The standalone root image can exceed the build runner's memory.
++define Build/pad-rootfs
++	truncate -s %$(ROOTFS_PARTSIZE) $@
++endef
++
+ DEVICE_VARS += GRUB2_VARIANT
+ define Device/Default
+   ARTIFACT/image.iso := grub-config iso | iso
+   IMAGE/combined.img := grub-config pc | combined | grub-install | append-metadata
+   IMAGE/combined.img.gz := grub-config pc | combined | grub-install | gzip | append-metadata
+   IMAGE/combined.qcow2 := grub-config pc | combined | grub-install | qemu-image qcow2
+   IMAGE/combined.vdi := grub-config pc | combined | grub-install | qemu-image vdi
+   IMAGE/combined.vmdk := grub-config pc | combined | grub-install | qemu-image vmdk
+   IMAGE/combined.vhdx := grub-config pc | combined | grub-install | qemu-image vhdx -o subformat=dynamic
+-  IMAGE/rootfs.img := append-rootfs | pad-to $(ROOTFS_PARTSIZE)
+-  IMAGE/rootfs.img.gz := append-rootfs | pad-to $(ROOTFS_PARTSIZE) | gzip
++  IMAGE/rootfs.img := append-rootfs | pad-rootfs
++  IMAGE/rootfs.img.gz := append-rootfs | pad-rootfs | gzip
+   ARTIFACT/image-efi.iso := grub-config iso | iso efi
