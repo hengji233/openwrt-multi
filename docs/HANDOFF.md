@@ -1,6 +1,6 @@
 # 项目交接：Wyse 5070 固件
 
-更新于 2027-01-01。仓库是 [hengji233/openwrt-multi](https://github.com/hengji233/openwrt-multi)。**Wyse 权限修复版已发布并通过 QEMU UEFI 启动验证。5070 实机已启动，SSH 和两个物理网口均已确认；`/opt` 尚未独立挂载。**
+更新于 2027-01-01。仓库是 [hengji233/openwrt-multi](https://github.com/hengji233/openwrt-multi)。**Wyse 实机从 USB 启动，`/opt` 尚未独立挂载；4 GiB 主题更新版已通过 QEMU 验证。**
 
 新会话先运行 `git status --short --branch`，然后读本页。Home Assistant 的代码和最新记录在 [`build/wyse-5070-homeassistant`](https://github.com/hengji233/openwrt-multi/tree/build/wyse-5070-homeassistant) 分支，尚未合入 `main`，从远端恢复时应使用该分支。
 
@@ -28,15 +28,22 @@ Wyse 5070 使用 ImmortalWrt `v25.12.2`、`x86/64` 的 `generic` 目标和 UEFI 
 - [首次调度 #13](https://github.com/hengji233/openwrt-multi/actions/runs/52807716269) 排队约两小时；重启空闲 Runner 后，[#14](https://github.com/hengji233/openwrt-multi/actions/runs/52829000848) 仍未分配，两次均取消。已绕过队列，用 `00f9b57` 的同一套工作流步骤直接构建，使用原 Runner 用户、本地缓存和相同的 Windows 盘隔离。工作目录为 `/var/lib/wyse-github-runner/manual-wyse-00f9b57.3j18ry/`，服务名 `wyse-manual-build-00f9b57.service`，构建日志 `/tmp/opencode/wyse-direct-build.cwHGyG/build.log`。
 - 直接构建耗时 **1 小时 1 分 39 秒**，结束后 Ubuntu NTP 已恢复。修复镜像 `immortalwrt-x86-64-generic-ext4-combined-efi.img.gz`、校验和和构建信息已保存至 `~/.local/share/wyse-5070/firmware/full-docker-4g-fixed-00f9b57/`，并上传至上表的 GitHub 预发行版，远端 SHA-256 与本地一致。该原始镜像在 QEMU 从虚拟 U 盘正常启动，本地回车进入 shell，`192.168.1.1` 返回 LuCI 登录页。虚拟机首次配置没有生成 `wan`，但实机已确认存在 `wan`。
 
+## Wyse 5070 主题更新版
+
+- 4 GiB 主题版（构建配置 `849e676`）于 WSL 构建，耗时 **1 小时 1 分 35 秒**。归档：`~/.local/share/wyse-5070/firmware/full-docker-4g-themes-849e676/`。通过镜像 SHA-256 和 QEMU UEFI USB 检查，分区布局与 `00f9b57` 一致。已验证 Bootstrap、Argon、Material、Vantage 登录页切换，以及 Vantage 仪表盘和流量统计的 RPC 对象注册。
+- `theme-packages/` 含五个新增软件包（Argon、Material、Vantage 主题、Vantage 仪表盘与流量统计）、旧版缺少的 `ucode-mod-nl80211` 和 `ucode-mod-rtnl`，以及 SHA-256 校验文件。QEMU 使用旧 `00f9b57` 镜像，校验后用 `apk --no-network --allow-untrusted add /mnt/*.apk` 成功从本地安装以上七包；单独导出的 `.apk` 无签名，校验只对本归档使用。装完保持原主题，可从 LuCI 手动切换。
+- 4 GiB 旧修复版和主题版清单均使用 `firewall4`、`iptables-nft`、`ip6tables-nft`。主题版 QEMU 验证两个 `iptables` 命令均返回 `(nf_tables)`，且 `inet fw4` 表存在。Docker 配置里提及 legacy 的内容是注释；Home Assistant LuCI 的启动脚本使用 Docker 的 host 网络，不替换防火墙后端。
+- 构建选项 `docker_root=12` 面向标称 16 GB 的 USB 盘，沿用 32 MiB EFI。4 GiB 和 12 GiB 属于不同分区布局；扩容版应先在备用 U 盘试启动，刷写前离盘备份并核对配置和数据。
+
 ## Wyse 5070 实机验证
 
 - 用户回传的 SSH 只读检查确认：实机运行 ImmortalWrt `25.12.2`（`r38135-0c4cd0f9920a`），识别到两个不同的 PCI 物理网口。LAN 为 `br-lan`，桥接 `eth0`；WAN 绑定 `eth1`。两个接口均为 `up=1`，尚未验证 WAN 上游地址和联网能力。
-- `/dev/root` 总容量 `3.9G`、可用 `3.5G`，符合 4 GiB 布局。`/opt` 不是独立挂载点，部署 Docker 和 Home Assistant 前先选择数据盘并挂载 `/opt`。当前启动介质及数据盘尚未确认。
+- `/dev/root` 为 USB 上的 `/dev/sda2`，是总容量 `3.9G` 的可读写 ext4；`/etc` 直接在根分区，`/opt` 尚未独立挂载。内核识别了 Intel SDHCI 控制器但初始化不可移除卡失败，未出现可用的 `mmcblk*`；下次维护可在 BIOS 检查 `EMMC Device`。数据盘尚未确认。
 - 局域网管理地址、PCI 对应关系和容量细节在这台 WSL 的 `~/.local/share/wyse-5070/deployment-notes.md`。
 
 ## 启动、升级和组网待办
 
-1. 确认 WAN 取得预期地址并能上网；核对实机当前启动介质、内置盘识别和断电后的自动启动。若需要重新从测试 U 盘启动，可将镜像写入 U 盘，开机按 **F12** 选 UEFI USB。
+1. 确认 WAN 取得预期地址并能上网；核对内置盘识别和断电后的自动启动。若需要从备用测试 U 盘启动，可将镜像写入 U 盘，开机按 **F12** 选 UEFI USB。
 2. 选定独立数据盘并挂载 `/opt`，验证 Docker 和 **服务 → Home Assistant**，再演练同为 4 GiB 布局的升级并核对配置、数据。
 3. 5070 接管主路由，旧设备转纯 AP。规划由 5070 提供 VLAN 网关、DHCP/DNS 和防火墙，AP 负责 SSID 到 VLAN 的桥接，并通过独立管理 VLAN 管理。尚未确定实际 VLAN ID；配置前留一条可直连的管理路径。
 4. [树莓派 4B](https://github.com/hengji233/openwrt-multi/blob/build/rpi4b-homeassistant/docs/HANDOFF.md) 权限修复版已保存到 WSL，尚未实机验证。后续机型 [小米 CR6608](https://downloads.immortalwrt.org/releases/25.12.2/targets/ramips/mt7621/profiles.json) 上游目标为 `ramips/mt7621`、`xiaomi_mi-router-cr6608`，尚未加入本仓库的 Actions。
