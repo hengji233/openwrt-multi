@@ -64,13 +64,15 @@ cp .config "$output/build.config"
 {
   printf 'ImmortalWrt %s\n' "$IMMORTALWRT_TAG"
   printf 'Firmware profile: %s\n' "$BUILD_PROFILE"
+  awk -F= '/^CONFIG_TARGET_ROOTFS_PARTSIZE=/ {print "Root partition: " $2 " MiB"}' .config
   printf 'Source commit: %s\n' "$(git rev-parse HEAD)"
   printf 'Build configuration commit: %s\n' "$GITHUB_SHA"
 } > "$output/build-source.txt"
 
 if [[ "$BUILD_PROFILE" == full-docker ]]; then
   mkdir -p "$output/theme-packages"
-  for package in "${theme_packages[@]}"; do
+  # The previous full-docker image does not have these dashboard dependencies.
+  for package in "${theme_packages[@]}" ucode-mod-nl80211 ucode-mod-rtnl; do
     apks=(bin/packages/*/*/"$package"-[0-9]*.apk)
     if (( ${#apks[@]} != 1 )); then
       echo "Expected one APK for $package" >&2

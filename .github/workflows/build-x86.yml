@@ -11,6 +11,13 @@ on:
           - full
           - full-docker
         default: base
+      docker_root:
+        description: Root partition size for full-docker only (GiB)
+        type: choice
+        options:
+          - '4'
+          - '16'
+        default: '4'
       runner:
         description: Build on GitHub or on the Wyse project's local runner
         type: choice
@@ -41,6 +48,7 @@ env:
   CCACHE_MAXSIZE: ${{ inputs.runner == 'local' && (vars.WYSE_CCACHE_MAXSIZE || '16GiB') || '768MiB' }}
   BUILD_PROFILE: ${{ inputs.profile }}
   BUILD_FULL: ${{ inputs.profile == 'full' || inputs.profile == 'full-docker' }}
+  BUILD_DOCKER_ROOT_GIB: ${{ inputs.docker_root }}
 
 jobs:
   firmware:
@@ -141,8 +149,14 @@ jobs:
             cat "$GITHUB_WORKSPACE/configs/wyse-5070-full.config" >> .config
           fi
           if [[ "$BUILD_PROFILE" == full-docker ]]; then
+            docker_root_gib=${BUILD_DOCKER_ROOT_GIB:-4}
+            case "$docker_root_gib" in
+              4|16) docker_root_mib=$((docker_root_gib * 1024)) ;;
+              *) echo "Unsupported full-docker root size: $docker_root_gib" >&2; exit 1 ;;
+            esac
             sed -i '/^CONFIG_TARGET_ROOTFS_PARTSIZE=/d' .config
             cat "$GITHUB_WORKSPACE/configs/wyse-5070-docker.config" >> .config
+            printf '\nCONFIG_TARGET_ROOTFS_PARTSIZE=%s\n' "$docker_root_mib" >> .config
           fi
           if [[ -n "${WYSE_CACHE_ROOT:-}" ]]; then
             printf '\nCONFIG_CCACHE_DIR="%s"\nCONFIG_DOWNLOAD_FOLDER="%s"\n' \
@@ -168,7 +182,7 @@ jobs:
             done
           fi
           if [[ "$BUILD_PROFILE" == full-docker ]]; then
-            grep -Fx 'CONFIG_TARGET_ROOTFS_PARTSIZE=4096' .config
+            grep -Fx "CONFIG_TARGET_ROOTFS_PARTSIZE=$docker_root_mib" .config
             for package in block-mount dockerd docker docker-compose luci-app-dockerman \
               luci-app-homeassistant luci-compat luci-lib-taskd luci-lib-xterm taskd \
               luci-theme-bootstrap luci-theme-argon luci-theme-material luci-theme-vantage \
