@@ -32,10 +32,12 @@ Wyse 5070 使用 ImmortalWrt `v25.12.2`、`x86/64` 的 `generic` 目标和 UEFI 
 
 - 4 GiB 主题版（构建配置 `849e676`）于 WSL 构建，耗时 **1 小时 1 分 35 秒**。归档：`~/.local/share/wyse-5070/firmware/full-docker-4g-themes-849e676/`。通过镜像 SHA-256 和 QEMU UEFI USB 检查，分区布局与 `00f9b57` 一致。已验证 Bootstrap、Argon、Material、Vantage 登录页切换，以及 Vantage 仪表盘和流量统计的 RPC 对象注册。
 - `theme-packages/` 含五个新增软件包（Argon、Material、Vantage 主题、Vantage 仪表盘与流量统计）、旧版缺少的 `ucode-mod-nl80211` 和 `ucode-mod-rtnl`，以及 SHA-256 校验文件。QEMU 使用旧 `00f9b57` 镜像，校验后用 `apk --no-network --allow-untrusted add /mnt/*.apk` 成功从本地安装以上七包；单独导出的 `.apk` 无签名，校验只对本归档使用。装完保持原主题，可从 LuCI 手动切换。
+- 12 GiB 发布页最初只上传了镜像及构建相关文件，现已补传 [独立主题包](https://github.com/hengji233/openwrt-multi/releases/download/wyse-5070-v25.12.2-full-docker-12g-themes/theme-packages.zip) 和 [ZIP 校验文件](https://github.com/hengji233/openwrt-multi/releases/download/wyse-5070-v25.12.2-full-docker-12g-themes/theme-packages.zip.sha256)，同样归档于本地 12 GiB 目录。12 GiB 镜像本身已经内置主题，无需另装，前往 LuCI **系统 → 系统 → 语言和界面 → 主题** 即可切换。若实机菜单只有 Bootstrap，先用 `apk info | grep '^luci-theme-'` 和 `uci -q show luci.themes` 区分包是否安装、主题是否注册。
 - 4 GiB 旧修复版和主题版清单均使用 `firewall4`、`iptables-nft`、`ip6tables-nft`。主题版 QEMU 验证两个 `iptables` 命令均返回 `(nf_tables)`，且 `inet fw4` 表存在。Docker 配置里提及 legacy 的内容是注释；Home Assistant LuCI 的启动脚本使用 Docker 的 host 网络，不替换防火墙后端。
 - 12 GiB 主题版（构建配置 `2cf4f13`）复用 4 GiB 版的软件包重新生成镜像。独立 rootfs 镜像的填充改用 `truncate`，避免构建时分配整个分区大小的缓冲区。成品归档：`~/.local/share/wyse-5070/firmware/full-docker-12g-themes-2cf4f13/`，下载见 [GitHub 预发行版](https://github.com/hengji233/openwrt-multi/releases/tag/wyse-5070-v25.12.2-full-docker-12g-themes)，远端 SHA-256 与本地一致。压缩包约 142 MiB，展开为 12,918,750,720 字节，已验证 32 MiB EFI 与 12 GiB ext4 分区和文件系统。与旧修复版一样，主 GPT 和分区表校验有效，镜像没有可用的备份 GPT。
-- 12 GiB 版通过 QEMU UEFI USB、控制台、四种 LuCI 主题及回切测试；Vantage 的两个 RPC 对象已注册，IPv4/IPv6 的 `iptables` 均使用 `(nf_tables)`，`inet fw4` 表已加载。用户也确认旧版实机 `192.168.3.1` 的两个 `iptables` 命令均返回 `(nf_tables)`，且 `inet fw4`、`inet passwall2` 表已加载。新版未刷入实机，未改动 LuCI 的 legacy 提示逻辑。
-- `docker_root=12` 面向标称 16 GB 的 USB 盘。4 GiB 和 12 GiB 属于不同分区布局；扩容版应先在备用 U 盘试启动，刷写前离盘备份并核对配置和数据，尤其是迁入的 PassWall2 地理规则文件和 SmartDNS 上游文件。
+- 12 GiB 版通过 QEMU UEFI USB、控制台、四种 LuCI 主题及回切测试；Vantage 的两个 RPC 对象已注册，IPv4/IPv6 的 `iptables` 均使用 `(nf_tables)`，`inet fw4` 表已加载。用户回传的旧版实机检查也确认两个命令均走 `(nf_tables)`，并加载了 `inet fw4`、`inet passwall2`。12 GiB 版尚无实机验证回传。
+- LuCI 的 iptables 兼容视图显示 `DOCKER-*` 链不等于系统在用 legacy 后端。固定版本的 LuCI 在找不到 `iptables-legacy-save` 时会回退到普通 `iptables-save`，可能将 nft 后端的兼容规则误报为 legacy。[LuCI PR #9738](https://github.com/openwrt/luci/pull/9738) 针对这一点，记录时尚未合并；本固件未回移植该修复。
+- `docker_root=12` 面向标称 16 GB 的 USB 盘。全新刷写的默认 LAN 地址为 `192.168.1.1`。4 GiB 和 12 GiB 属于不同分区布局；扩容版应先在备用 U 盘试启动，刷写前离盘备份并核对配置和数据，尤其是迁入的 PassWall2 地理规则文件和 SmartDNS 上游文件。
 
 ## Wyse 5070 实机验证
 
